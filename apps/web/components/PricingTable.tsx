@@ -85,13 +85,16 @@ export function PricingTable({ rows, imageBySku, units30BySku, changes }: {
                         </form>
                       ) : <span className="text-xs text-muted">—</span>}
                       {(() => { const c = changes?.get(r.seller_sku); if (!c) return null;
-                        const ageMin = (Date.now() - new Date(c.requested_at).getTime()) / 60_000;
-                        if (ageMin > 48 * 60) return null;                       // some depois de 2 dias
-                        const notReflected = c.status === "accepted" && ageMin > 15 && r.my_price != null && Math.abs(r.my_price - c.new_price) > 0.01;
+                        // O worker relê os preços (job pricing) depois da alteração: fetched_at > requested_at.
+                        // Se releu e "Meu preço" já é o novo → some (a informação está na coluna). Se releu e é outro → aviso.
+                        const reread = !!r.fetched_at && new Date(r.fetched_at) > new Date(c.requested_at);
+                        const applied = reread && r.my_price != null && Math.abs(r.my_price - c.new_price) < 0.01;
+                        if (c.status === "accepted" && applied) return null;
+                        const notReflected = c.status === "accepted" && reread && !applied;
                         const cls = c.status === "error" || notReflected ? "text-neg" : c.status === "accepted" ? "text-pos" : "text-muted";
                         const label = c.status === "error" ? `erro: ${(c.error ?? "").slice(0, 60)}`
                           : notReflected ? `aceito, mas a Amazon ainda mostra ${money(r.my_price, true)}`
-                          : c.status === "accepted" ? "aceito pela Amazon" : "enviado, aguardando";
+                          : c.status === "accepted" ? "aceito pela Amazon, aguardando confirmação" : "enviado, aguardando";
                         return <div className={`text-xs mt-1 ${cls}`} title={c.error ?? ""}>{money(c.old_price, true)} → {money(c.new_price, true)} · {label} · {ago(c.requested_at)}</div>; })()}
                     </td>
                   </tr>
