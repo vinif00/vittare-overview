@@ -139,6 +139,11 @@ Ajustes feitos na sessão 2 por causa disso:
   `reports.ts`: fallback Latin-1 quando o TSV não é UTF-8 válido.
 - UI: `components/SubmitButton.tsx` (useFormStatus: spinner → "✓ feito") em todos os forms com server action; `globals.css` força
   cursor pointer/hover em botões (reset do Tailwind v4 tira). Tabela de preços mostra a última linha de `price_changes` por SKU.
+- **Deploy feito em 2026-09-12**: worker no Railway (`amzworker-production.up.railway.app`, Dockerfile, root `/`), site na Vercel
+  (`vittare-overview-web.vercel.app`, root `apps/web`, env importada de `apps/web/.env.vercel` — gitignored). Repo GitHub
+  `vinif00/vittare-overview` (remote HTTPS). Push → deploy automático nos dois.
+- **Migration 0014**: `mv_ads_spend_daily` + `v_ads_spend_daily_cached`; `v_daily_pnl` lê do cache; `refresh_dashboard()` atualiza
+  os 3 caches; worker também refresca após `ads`. Worker marca `sync_runs` "running" órfãos como erro ao subir.
 - `jobs/traffic.ts`: a seção `salesAndTrafficByAsin` vem agregada na janela inteira (sem `date`), mesmo com
   `dateGranularity=DAY` → um relatório por dia; backfill limitado a 35 dias (createReport ≈ 1/min).
 - `fee_estimates` OK após orders: 51 SKUs.
@@ -172,7 +177,7 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Próximos passos (em ordem)
 
-1. ~~Migrations 0005–0013~~ todas aplicadas. Nada pendente no banco. (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
+1. **Aplicar `0014_ads_spend_cache.sql` no SQL Editor** (cache do gasto de ads; v_daily_pnl dava timeout sob carga). 0005–0013 aplicadas. (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
 2. ~~Preencher `.env` → rodar migrations 0001–0004~~ feito.
 3. `npm run sync -- listings` → verificar `sku_map` e quantos `product_id` foram vinculados.
 4. `npm run sync -- orders` (backfill 90 dias) → checar tela Visão geral.

@@ -10,6 +10,7 @@ import { env } from "./lib/env.js";
 import { log } from "./lib/logger.js";
 import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
 import { setPrice } from "./lib/pricing.js";
+import { db } from "./lib/supabase.js";
 
 const e = env();
 const tz = e.TZ;
@@ -30,6 +31,11 @@ log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fe
 // ---- Sync inicial ao subir ----
 // Só em produção (Railway: NODE_ENV=production no Dockerfile) ou com RUN_ON_START=true.
 // Em dev o `tsx watch` reinicia a cada edição de arquivo e dispararia um sync completo toda vez (queima cota da Amazon).
+// Execuções que ficaram "running" de um processo anterior (deploy/reinício) nunca vão terminar → marca como erro.
+db().from("sync_runs").update({ status: "error", finished_at: new Date().toISOString(), error: "interrompido (worker reiniciou)" })
+  .eq("status", "running").lt("started_at", new Date(Date.now() - 10 * 60_000).toISOString())
+  .then(({ error }) => { if (error) log.warn({ err: error.message }, "limpeza de sync_runs falhou"); });
+
 const runOnStart = process.env.RUN_ON_START === "true" || (process.env.NODE_ENV === "production" && process.env.RUN_ON_START !== "false");
 if (runOnStart) {
   runFullSync().catch((err) => log.error({ err }, "sync inicial falhou"));
