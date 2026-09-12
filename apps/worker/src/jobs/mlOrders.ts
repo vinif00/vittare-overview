@@ -29,6 +29,8 @@ interface OrderItem {
 }
 interface Payment {
   shipping_cost?: number | null;
+  total_paid_amount?: number | null;
+  transaction_amount?: number | null;
   coupon_amount?: number | null;
   taxes_amount?: number | null;
   transaction_amount_refunded?: number | null;
@@ -106,6 +108,12 @@ export async function syncMlOrders() {
           paid_amount: num(o.paid_amount),
           coupon_amount: num(o.coupon?.amount),
           shipping_cost_buyer: pay.reduce((s, p) => s + num(p.shipping_cost), 0),
+          // Acréscimo de parcelamento: o comprador paga a mais, o ML repassa e depois debita como
+          // CFONPN (migration 0022). Negativo quando o desconto é bancado pelo ML → trunca em zero.
+          financing_surcharge: Math.max(
+            pay.reduce((s, p) => s + num(p.total_paid_amount) - num(p.transaction_amount) - num(p.shipping_cost), 0),
+            0,
+          ),
           tags: o.tags ?? [],
           raw: o as unknown,
           synced_at: new Date().toISOString(),
