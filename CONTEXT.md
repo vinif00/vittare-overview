@@ -137,6 +137,8 @@ Ajustes feitos na sessão 2 por causa disso:
   grava `fba_returns` (disposition SELLABLE/DEFECTIVE/…); `v_order_sku_returns` soma por pedido+SKU; `v_order_item_margin`
   cobra custo só de `quantity − sellable_qty` (item que volta vendável devolve o custo). Reembolso (Finances) segue descontado.
   `reports.ts`: fallback Latin-1 quando o TSV não é UTF-8 válido.
+- UI: `components/SubmitButton.tsx` (useFormStatus: spinner → "✓ feito") em todos os forms com server action; `globals.css` força
+  cursor pointer/hover em botões (reset do Tailwind v4 tira). Tabela de preços mostra a última linha de `price_changes` por SKU.
 - `jobs/traffic.ts`: a seção `salesAndTrafficByAsin` vem agregada na janela inteira (sem `date`), mesmo com
   `dateGranularity=DAY` → um relatório por dia; backfill limitado a 35 dias (createReport ≈ 1/min).
 - `fee_estimates` OK após orders: 51 SKUs.
