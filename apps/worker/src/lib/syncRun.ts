@@ -47,7 +47,7 @@ export async function runJob<T>(
  * Atualiza a materialização da margem (migration 0005). Jobs que não mexem em pedidos/taxas/custo não precisam.
  * Se a migration ainda não foi aplicada, só loga um aviso.
  */
-const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory"]);
+const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory", "returns"]);
 export async function refreshDashboard(job: string) {
   if (!REFRESH_AFTER.has(job)) return;
   const t = Date.now();

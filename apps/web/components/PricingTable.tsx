@@ -13,7 +13,7 @@ export function PricingTable({ rows, imageBySku, units30BySku }: {
   const workerConfigured = !!process.env.WORKER_URL && !process.env.WORKER_URL.includes("PLACEHOLDER");
 
   return (
-    <section className="space-y-2">
+    <section id="precos" className="space-y-2 scroll-mt-4">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
         <h2 className="font-medium">Preço e oferta em destaque <span className="text-muted font-normal text-sm">{fetched ? `atualizado ${ago(fetched)}` : ""}</span></h2>
         <p className="text-xs text-muted">Margem esperada por unidade = preço − comissão − taxas fixas − custo − imposto, com as taxas reais do SKU. "Igualar" usa o preço que a Amazon estima para ganhar a oferta em destaque; sem essa estimativa, usa o total da oferta em destaque (preço + frete dela), já que meu frete é grátis. Quando a oferta já é sua e a Amazon indica folga, aparece "Subir".</p>

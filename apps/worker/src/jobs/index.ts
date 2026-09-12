@@ -6,6 +6,7 @@ import { syncListings } from "./listings.js";
 import { syncFeeEstimates } from "./fees.js";
 import { syncAds } from "./ads.js";
 import { syncPricing } from "./pricing.js";
+import { syncReturns } from "./returns.js";
 
 export const JOBS = {
   listings: syncListings,
@@ -16,11 +17,12 @@ export const JOBS = {
   traffic: syncTraffic,
   ads: syncAds,
   pricing: syncPricing,
+  returns: syncReturns,
 } as const;
 export type JobName = keyof typeof JOBS;
 
 /** Ordem recomendada para um sync completo (listings primeiro para o mapa SKU existir). */
-export const FULL_SYNC_ORDER: JobName[] = ["listings", "orders", "finances", "fee_estimates", "inventory", "traffic", "ads", "pricing"];
+export const FULL_SYNC_ORDER: JobName[] = ["listings", "orders", "finances", "fee_estimates", "inventory", "returns", "traffic", "ads", "pricing"];
 
 // Evita rodar o mesmo job em paralelo (cron + "sincronizar agora")
 const running = new Set<JobName>();

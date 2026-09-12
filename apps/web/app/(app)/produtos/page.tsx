@@ -11,7 +11,10 @@ export default async function ProductsPage() {
   const missing = rows.filter((r) => r.avg_unit_cost == null);
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Produtos <span className="text-muted font-normal text-base">últimos 30 dias</span></h1>
+      <div className="flex items-baseline justify-between gap-4 flex-wrap">
+        <h1 className="text-xl font-semibold">Produtos <span className="text-muted font-normal text-base">últimos 30 dias</span></h1>
+        <a href="#precos" className="text-sm text-accent hover:underline">↓ Preço e oferta em destaque</a>
+      </div>
       {missing.length > 0 && (
         <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">{missing.length} SKU(s) sem custo de aquisição: a margem deles está superestimada. Vincule o EAN em Configurações → Mapa de SKUs.</p>
       )}

@@ -133,6 +133,10 @@ Ajustes feitos na sessão 2 por causa disso:
   Botão "Igualar" na aba Produtos → server action → `POST /price` no worker → `lib/pricing.ts` (Listings Items
   `patchListingsItem`, `purchasable_offer`), auditoria em `price_changes`. Requer worker rodando (`npm run dev:worker`).
   `sku_map.price` = preço do relatório de listagens (fallback quando minha oferta não aparece nas ofertas).
+- **Devoluções FBA (migration 0013)**: job `returns` (relatório `GET_FBA_FULFILLMENT_CUSTOMER_RETURNS_DATA`, 60 dias, cron 06:30)
+  grava `fba_returns` (disposition SELLABLE/DEFECTIVE/…); `v_order_sku_returns` soma por pedido+SKU; `v_order_item_margin`
+  cobra custo só de `quantity − sellable_qty` (item que volta vendável devolve o custo). Reembolso (Finances) segue descontado.
+  `reports.ts`: fallback Latin-1 quando o TSV não é UTF-8 válido.
 - `jobs/traffic.ts`: a seção `salesAndTrafficByAsin` vem agregada na janela inteira (sem `date`), mesmo com
   `dateGranularity=DAY` → um relatório por dia; backfill limitado a 35 dias (createReport ≈ 1/min).
 - `fee_estimates` OK após orders: 51 SKUs.
@@ -166,7 +170,7 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Próximos passos (em ordem)
 
-1. **Aplicar `0012_pricing.sql` no SQL Editor** (0005–0011 já aplicadas); depois `npm run sync -- pricing` e subir o worker (`npm run dev:worker`) para o botão Igualar (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
+1. **Aplicar `0013_returns.sql` no SQL Editor** (0005–0012 já aplicadas); depois `npm run sync -- returns` (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
 2. ~~Preencher `.env` → rodar migrations 0001–0004~~ feito.
 3. `npm run sync -- listings` → verificar `sku_map` e quantos `product_id` foram vinculados.
 4. `npm run sync -- orders` (backfill 90 dias) → checar tela Visão geral.

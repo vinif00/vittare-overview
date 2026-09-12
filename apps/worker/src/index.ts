@@ -22,9 +22,10 @@ cron.schedule("0 5 * * *", () => runJobSafe("listings").then(() => runJobSafe("f
 cron.schedule("0 6 * * *", () => runJobSafe("traffic"), { timezone: tz });
 cron.schedule("0 7 * * *", () => runJobSafe("ads"), { timezone: tz });
 cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
+cron.schedule("30 6 * * *", () => runJobSafe("returns"), { timezone: tz });
 // TODO(Fase 5): "0 8 * * *" → resumo diário por Telegram/e-mail (vendas por item + estoque crítico)
 
-log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | ads 07:00");
+log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | returns 06:30 | ads 07:00 | pricing :15");
 
 // ---- Sync inicial ao subir ----
 // Só em produção (Railway: NODE_ENV=production no Dockerfile) ou com RUN_ON_START=true.

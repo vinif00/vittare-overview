@@ -15,6 +15,7 @@ export type ReportType =
   | "GET_SALES_AND_TRAFFIC_REPORT"
   | "GET_MERCHANT_LISTINGS_ALL_DATA"
   | "GET_FBA_MYI_UNSUPPRESSED_INVENTORY_DATA"
+  | "GET_FBA_FULFILLMENT_CUSTOMER_RETURNS_DATA"
   | (string & {});
 
 interface CreateReportResponse { reportId: string }
@@ -56,7 +57,9 @@ export async function downloadReportDocument(reportDocumentId: string): Promise<
   const buf = Buffer.from(await res.arrayBuffer());
   const raw = doc.compressionAlgorithm === "GZIP" ? gunzipSync(buf) : buf;
   // Relatórios flat-file da Amazon vêm em ISO-8859-1 em vários marketplaces; JSON vem em UTF-8.
-  return raw.toString("utf8");
+  // Alguns relatórios (ex.: devoluções FBA) vêm em Latin-1; se a decodificação UTF-8 gerar U+FFFD, refaz em latin1.
+  const utf8 = raw.toString("utf8");
+  return utf8.includes("�") ? raw.toString("latin1") : utf8;
 }
 
 /** Fluxo completo. Retorna o conteúdo textual do relatório. */
