@@ -20,9 +20,9 @@
 | Pedidos | `GET /orders/search?seller={id}&order.date_last_updated.from=…&sort=date_desc&offset&limit=50` | JSON direto, sem relatório assíncrono. Traz `order_items[].sale_fee` (comissão) e `payments[]` |
 | Detalhe | `GET /orders/{id}` | Dados pessoais do comprador não vêm mais no GET com ME2 |
 | Frete | `GET /shipments/{id}` + `GET /shipments/{id}/costs` | `costs.senders[].cost` = o que **o vendedor** pagou; `receiver.cost` = o que o comprador pagou |
-| Taxas reais | `GET /billing/integration/periods?group=ML` → `/periods/key/{YYYY-MM-01}/documents` → `/summary/details` e `/details` | Comissão, tarifa fixa, frete subsidiado, bonificações, impostos. Últimos 12 períodos |
+| Taxas reais | `GET /billing/integration/periods/key/{YYYY-MM-01}/group/ML/details?document_type=BILL` (linha a linha, com `order_id` e `item_id`) e `.../summary/details?group=ML&document_type=BILL` (totais por tipo) | Confirmado na conta: 12 períodos, ~5.000 linhas. A lista `/periods` devolve 404 — as chaves são geradas por mês. `document_type` é obrigatório. Rate limit bem mais apertado que o resto da API (429 fácil): buscar em série com pausa |
 | Estoque Full | `GET /inventories/{inventory_id}/stock/fulfillment` (e `/operations`) | Resolver o `inventory_id` a partir do item; histórico de 12 meses |
-| Visitas | `GET /items/{item_id}/visits/time_window?last=N&unit=day` | Únicas por dia, atraso de até **48 h**, janela máxima de **150 dias**, **uma chamada por item** |
+| Visitas | `GET /items/{item_id}/visits/time_window?last=N&unit=day` | Únicas por dia, atraso de até **48 h**, janela máxima de **150 dias**, **uma chamada por item**. Confirmado: 32 anúncios em ~14 s |
 | Devoluções | pedido `cancelled` + `GET /post-purchase/v1/claims/search` | Fase C |
 | Tempo real (opcional) | Webhooks `orders_v2`, `items`, `shipments`, `stock-locations` | Fase E |
 
@@ -226,12 +226,12 @@ Vercel. Desligar é remover as variáveis — o código volta a ficar inerte sem
 
 ## 8. Fases
 
-| Fase | Entrega | Depende de |
+| Fase | Entrega | Estado |
 |---|---|---|
-| **A** | `ml_credentials`, `meli/client.ts`, `npm run ml:auth` funcionando | app no DevCenter + credenciais |
-| **B** | migration 0017, `ml_items` + `ml_orders` + `mlStock`, telas `/ml` de vendas e estoque com taxa estimada | A |
-| **C** | `ml_billing` + migration 0018 (margem real, cobertura, resumo) | B |
-| **D** | `ml_visits` + tela de conversão do ML | B |
+| **A** | `ml_credentials`, `meli/client.ts`, `npm run ml:auth` | **feito** (12/09/2026) |
+| **B** | migration 0017, `ml_items` + `ml_orders` + `mlStock` | **feito** — 32 anúncios, 872 pedidos, 15 no Full |
+| **C** | `ml_billing` + migration 0018 (margem real, cobertura, resumo) + telas `/ml` | **feito** — 5.078 linhas de faturamento, 12 períodos |
+| **D** | `ml_visits` + tela de conversão | **feito** — 150 dias de histórico, 1.338 dias-anúncio |
 | **E** *(opcional)* | Webhooks `orders_v2`/`shipments` → `POST /ml/notifications`; cron cai para 6 h | C |
 | **F** *(fora de escopo)* | Mercado Ads — endpoints legados desligados em 27/05/2026; a API nova usa ROAS, não ACOS | — |
 
@@ -243,10 +243,15 @@ A → B → C → D. A B já entrega um dashboard do ML utilizável; a C torna a
 ```bash
 ML_CLIENT_ID=PLACEHOLDER          # app em https://developers.mercadolivre.com.br/devcenter
 ML_CLIENT_SECRET=PLACEHOLDER
-ML_USER_ID=PLACEHOLDER            # id numérico do vendedor
+ML_USER_ID=PLACEHOLDER            # id numérico do vendedor (o `npm run ml:auth` imprime)
 ML_SITE_ID=MLB
-ML_REDIRECT_URI=http://localhost:8080/ml/callback
+ML_REDIRECT_URI=https://vittare-overview-web.vercel.app/ml/callback
 ```
+
+> **O ML não aceita `localhost` no redirect** (nem com https: "O endereço deve ser válido/conter https://").
+> Usamos o domínio da Vercel com um caminho que não existe: o navegador para num 404 e o `ml:auth` só precisa
+> do `code` que está na barra de endereços — a troca por token é um POST server-side. Nada é publicado na Vercel
+> por causa disso.
 
 E em `apps/web/.env.local`: `NEXT_PUBLIC_ML_ENABLED=true`.
 O refresh token **não** vai no `.env` (é rotativo) — vive em `ml_credentials`. No DevCenter, a `redirect_uri`

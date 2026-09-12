@@ -30,6 +30,10 @@ Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
 | Upserts idempotentes por chave natural; eventos financeiros usam `stableId()` (sha1 determinístico) | A Amazon não fornece id por linha de evento |
 | Lote de compra = (nota, produto), somando linhas de **compra + bonificação**; custo = total pago ÷ quantidade total (0015/0016) | Bonificação é desconto disfarçado: 150 @ 46,99 + 15 grátis = 42,72/un. Ignorá-la superestimava o custo em ~10% |
 | Devolução FBA só devolve o custo quando volta **SELLABLE** (relatório de devoluções, 0013) | Item vendável volta ao estoque; defeituoso/danificado é perda real |
+| Mercado Livre é um **canal apartado**: tabelas `ml_*`, views `v_ml_*`, telas `/ml`, jobs `ml_*`. Só o custo das notas é compartilhado | Pedido do dono: "como se fossem dois sites diferentes". Evita view unificada e mistura de métricas incompatíveis (sessão vs. visita única) |
+| Migrations do ML são **aditivas** e o código do ML fica atrás de `mlConfigured()` / `NEXT_PUBLIC_ML_ENABLED` | Testar em dev sem alterar nada do que já roda no Railway/Vercel |
+| Refresh token do ML vive em `ml_credentials` (não no `.env`) com mutex + lock otimista | O ML invalida o refresh token a cada uso e devolve um novo |
+| Taxa do ML: real do faturamento quando o período fechou, senão `sale_fee` + frete do vendedor | Mesmo padrão da Amazon (`fees_estimated`), invertido no tempo: aqui a estimativa é boa desde o dia 1 |
 
 ## Estrutura
 
@@ -199,11 +203,10 @@ Ajustes feitos na sessão 2 por causa disso:
 8. Fase 5: resumo diário por Telegram (hook já existe em `syncRun.ts → notifyFailure`, reutilizar).
 9. Tela "Detalhe do produto" (gráficos por ASIN + lotes de compra via `v_purchase_lots`, mostrando `qty_in_stock_cost`) — ainda não criada.
 10. Gerar tipos com `supabase gen types typescript` e substituir `packages/db/src/types.ts`.
-11. **Canal Mercado Livre** — plano em `docs/PLANO_MERCADO_LIVRE.md`. **Apartado da Amazon**: tabelas `ml_*`,
-    views `v_ml_*`, telas `/ml`, jobs `ml_*`; a única coisa compartilhada é o custo das notas
-    (`v_product_unit_cost_cached`). Migrations 0017/0018 aditivas (zero `alter`/`create or replace` em objeto
-    existente), jobs sob `mlConfigured()` e menu sob `NEXT_PUBLIC_ML_ENABLED` → Railway/Vercel de produção não mudam.
-    Mercado Ads fora de escopo. Nada implementado ainda; começa pela Fase A (OAuth + client).
+11. **Canal Mercado Livre** — implementado na branch `feat/mercado-livre` (fases A–D do
+    `docs/PLANO_MERCADO_LIVRE.md`). Falta: **aplicar `0018_ml_views.sql`** no SQL Editor (a 0017 já foi aplicada),
+    conferir as telas em `/ml`, e decidir se vai para produção (merge + `ML_*` no Railway + `NEXT_PUBLIC_ML_ENABLED`
+    na Vercel). Fase E (webhooks) e F (Mercado Ads) não iniciadas.
 
 ## Histórico
 
@@ -212,7 +215,10 @@ Ajustes feitos na sessão 2 por causa disso:
 - **2026-09-12** — Sessão 2 (cont.): migrations 0005–0013 (cache de margem/custo, SEM GTIN, kits, pending, frete grátis, imagens,
   preços/Buy Box, devoluções); Ads API; dark mode; SubmitButton; tabela de preços com Igualar/Subir (Listings API); git iniciado,
   build de produção OK, roteiro de deploy (Railway + Vercel) em "Próximos passos". Worker local em `npm run dev:worker` sem sync na largada.
-- **2026-09-12** — Sessão 3 (Claude Code): pesquisa da API do Mercado Livre e `docs/PLANO_MERCADO_LIVRE.md`.
+- **2026-09-12** — Sessão 3 (Claude Code): canal **Mercado Livre** completo na branch `feat/mercado-livre`.
   Decisão do dono: **canais totalmente separados** (nada de view unificada nem de somar visitas/vendas), compartilhando
-  só o custo das notas fiscais; e tudo testável em dev sem tocar em produção (migrations aditivas, jobs e menu sob flag).
-  Sem alteração de código.
+  só o custo das notas fiscais; e tudo testável em dev sem tocar em produção. Entregue: `docs/PLANO_MERCADO_LIVRE.md`,
+  migrations 0017 (8 tabelas `ml_*`) e 0018 (views `v_ml_*` + `mv_ml_order_item_margin` + `refresh_ml_dashboard()`),
+  `meli/{auth,client}.ts`, `npm run ml:auth`, jobs `ml_items|ml_orders|ml_stock|ml_billing|ml_visits`, e 7 telas em
+  `/ml` com navegação própria. Primeira carga real: 32 anúncios, 872 pedidos (872 fretes), 5.078 linhas de
+  faturamento (12 meses), 1.338 dias-anúncio de visitas.

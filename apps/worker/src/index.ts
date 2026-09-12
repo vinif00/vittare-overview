@@ -33,7 +33,9 @@ if (mlConfigured()) {
   cron.schedule("20 * * * *", () => runJobSafe("ml_orders"), { timezone: tz });
   cron.schedule("50 */6 * * *", () => runJobSafe("ml_stock"), { timezone: tz });
   cron.schedule("10 5 * * *", () => runJobSafe("ml_items"), { timezone: tz });
-  log.info({ tz }, "cron do Mercado Livre agendado: ml_orders :20 | ml_stock 6h | ml_items 05:10");
+  cron.schedule("40 6 * * *", () => runJobSafe("ml_visits"), { timezone: tz });
+  cron.schedule("0 9 * * *", () => runJobSafe("ml_billing"), { timezone: tz });
+  log.info({ tz }, "cron do Mercado Livre agendado: ml_orders :20 | ml_stock 6h | ml_items 05:10 | ml_visits 06:40 | ml_billing 09:00");
 }
 
 // ---- Sync inicial ao subir ----

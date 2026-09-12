@@ -13,6 +13,10 @@ const items = [
   { href: "/configuracoes", label: "Configurações" },
 ];
 
+// Link para o painel do Mercado Livre. Só aparece com NEXT_PUBLIC_ML_ENABLED=true — em produção
+// a variável não existe, então o menu da Amazon fica exatamente como sempre foi.
+const mlEnabled = process.env.NEXT_PUBLIC_ML_ENABLED === "true";
+
 export function Nav() {
   const path = usePathname();
   return (
@@ -31,6 +35,13 @@ export function Nav() {
             </li>
           );
         })}
+        {mlEnabled && (
+          <li className="shrink-0 md:mt-6 md:border-t md:border-line md:pt-3">
+            <Link href="/ml" className="block px-3 py-3 md:py-2 md:rounded-md text-sm whitespace-nowrap text-muted hover:text-ink">
+              Mercado Livre →
+            </Link>
+          </li>
+        )}
         <li className="md:hidden shrink-0 flex items-center px-3"><ThemeToggle /></li>
       </ul>
     </nav>
