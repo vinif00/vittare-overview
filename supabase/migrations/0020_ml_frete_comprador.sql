@@ -11,11 +11,18 @@
 -- a margem saía exatamente R$ 72,99 menor. Com a correção, o pedido volta para os mesmos R$ 29,33
 -- de todas as outras vendas do SKU.
 --
--- Regra nova (a mesma da Amazon, onde `shipping_price` sempre entrou na receita):
+-- Regra nova:
 --   receita         = unit_price × qtd  +  frete pago pelo comprador (rateado por item)
 --   taxas estimadas = −(sale_fee × qtd) − (frete do vendedor + frete do comprador)
 --   taxas reais     = faturamento, que já traz o frete cheio
--- Os dois caminhos passam a dar o mesmo número; antes só o caminho "real" errava.
+--   imposto         = tax_pct × SÓ a receita do produto (o frete do comprador é dinheiro de
+--                     passagem: entra e sai; decisão do dono em 12/09/2026, revisar com o contador)
+-- Os dois caminhos de taxa passam a dar o mesmo número; antes só o caminho "real" errava.
+--
+-- Diferença consciente para a Amazon: lá `v_order_item_margin` soma `shipping_price` na receita E
+-- na base do imposto. Na prática dá no mesmo, porque na Amazon o frete cobrado do comprador é
+-- integralmente descontado (frete grátis FBA): R$ 59,74 cobrados e R$ 59,74 de desconto em 1.000
+-- itens. No ML o valor é real, então a diferença aparece.
 --
 -- Aditivo: redefine só views do próprio canal ML. Nada da Amazon é tocado.
 -- ============================================================
@@ -52,7 +59,10 @@ calc as (
     b.*,
     -- receita: produto + frete que o comprador pagou (o ML repassa e depois cobra o frete cheio)
     case when b.status = 'cancelled' then 0
-         else b.unit_price * b.quantity + b.shipping_cost_buyer * coalesce(b.weight, 1) end as net_revenue_c
+         else b.unit_price * b.quantity + b.shipping_cost_buyer * coalesce(b.weight, 1) end as net_revenue_c,
+    -- base do imposto: só o produto (o frete do comprador não é faturamento seu)
+    case when b.status = 'cancelled' then 0
+         else b.unit_price * b.quantity end                                                 as taxable_c
   from item_base b
 )
 select
@@ -77,13 +87,13 @@ select
   case when c.status = 'cancelled' then 0
        else coalesce(k.unit_cost, 0) * c.quantity end                            as acquisition_cost,
   (k.unit_cost is null)                                                          as cost_missing,
-  c.net_revenue_c * c.tax_pct                                                    as taxes,
+  c.taxable_c * c.tax_pct                                                        as taxes,
   c.net_revenue_c
     + coalesce(ch.real_fees * coalesce(c.weight, 1),
                -(c.sale_fee * c.quantity)
                  - (c.shipping_cost_seller + c.shipping_cost_buyer) * coalesce(c.weight, 1))
     - case when c.status = 'cancelled' then 0 else coalesce(k.unit_cost, 0) * c.quantity end
-    - c.net_revenue_c * c.tax_pct                                                as gross_margin
+    - c.taxable_c * c.tax_pct                                                    as gross_margin
 from calc c
 left join v_ml_order_charges ch on ch.tenant_id = c.tenant_id and ch.order_id = c.order_id
 left join v_ml_sku_cost k
