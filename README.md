@@ -7,7 +7,7 @@ Documentos: `CONTEXT.md` (estado e decisões), `CLAUDE.md` (convenções para IA
 ## Setup
 
 ### 1. Supabase
-1. No SQL Editor, rode em ordem `supabase/migrations/0001_init.sql`, `0002_views.sql`, `0003_rls.sql`, `0004_cost_from_stock.sql`, `0005_performance.sql`, `0006_cost_cache.sql`, `0007_nfe_sem_gtin.sql`, `0008_kits.sql`, `0009_pending_orders.sql`, `0010_sku_image.sql`, `0011_shipping_discount.sql`, `0012_pricing.sql`, `0013_returns.sql`, `0014_ads_spend_cache.sql`, `0015_bonificacao.sql`.
+1. No SQL Editor, rode em ordem `supabase/migrations/0001_init.sql`, `0002_views.sql`, `0003_rls.sql`, `0004_cost_from_stock.sql`, `0005_performance.sql`, `0006_cost_cache.sql`, `0007_nfe_sem_gtin.sql`, `0008_kits.sql`, `0009_pending_orders.sql`, `0010_sku_image.sql`, `0011_shipping_discount.sql`, `0012_pricing.sql`, `0013_returns.sql`, `0014_ads_spend_cache.sql`, `0015_bonificacao.sql`, `0016_bonificacao_vinculada.sql`.
 2. O 0001 cria views sobre a sua tabela `itens_nfe` (mesmo banco, schema `public`). Se ela estiver em outro schema, ajuste `from itens_nfe` nas views `v_purchase_items` e `v_products`.
 3. Copie o `id` gerado em `tenants` → `TENANT_ID`.
 4. Authentication → Providers → Email: desligue "Enable sign ups". Authentication → Users: crie seu usuário.
