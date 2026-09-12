@@ -149,7 +149,8 @@ Ajustes feitos na sessão 2 por causa disso:
 - **Migration 0015**: `v_purchase_items` agrupa por (chave_nfe, produto) e aceita `tipo_movimento` bonificacao (custo 0) →
   custo unitário do lote = total ÷ (compradas + bonificadas). Ex.: joelheira 150@46,99 + 15 grátis = 42,72.
 - **Migration 0016**: lote só de bonificação (custo 0) é anexado ao lote pago mais próximo (mesmo produto+fornecedor, ±30 dias);
-  sem lote pago próximo continua grátis (ex.: AP-PULSO-PAMED, 45 un. só bonificadas → custo 0, é o que os dados dizem).
+  sem lote pago próximo continua grátis. **AP-PULSO-PAMED (custo 0) está CORRETO** — confirmado pelo dono: as 45 unidades
+  foram 100% bonificação, não houve compra paga. Não "consertar" esse caso em sessões futuras.
 - `jobs/traffic.ts`: a seção `salesAndTrafficByAsin` vem agregada na janela inteira (sem `date`), mesmo com
   `dateGranularity=DAY` → um relatório por dia; backfill limitado a 35 dias (createReport ≈ 1/min).
 - `fee_estimates` OK após orders: 51 SKUs.
