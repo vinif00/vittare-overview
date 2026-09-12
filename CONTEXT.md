@@ -204,7 +204,18 @@ Ajustes feitos na sessão 2 por causa disso:
 8. Fase 5: resumo diário por Telegram (hook já existe em `syncRun.ts → notifyFailure`, reutilizar).
 9. Tela "Detalhe do produto" (gráficos por ASIN + lotes de compra via `v_purchase_lots`, mostrando `qty_in_stock_cost`) — ainda não criada.
 10. Gerar tipos com `supabase gen types typescript` e substituir `packages/db/src/types.ts`.
-11. **Canal Mercado Livre** — implementado na branch `feat/mercado-livre` (fases A–D do
+11. **Custo histórico (FIFO)** — combinado com o dono em 12/09/2026, aguardando ele subir o histórico
+    completo de notas em `itens_nfe`. Hoje existe UM custo por produto (últimas N compradas, N = estoque
+    Amazon) aplicado a todas as vendas, inclusive as de meses atrás, e ele muda quando entra nota nova.
+    Plano: view de FIFO com fila de lotes por produto (EAN) consumida em ordem cronológica **pelos dois
+    canais juntos** (mesmo estoque físico), congelando o custo de cada venda. Divisão acertada nas telas:
+    coluna "Custo" = reposição (regra atual, decisão de preço); margem/P&L = FIFO (resultado realizado).
+    Pontos a resolver na implementação: desempate por horário do pedido (não só data), `units_per_sku`
+    consumindo N unidades por venda, devolução vendável voltando para a fila, e um confronto periódico
+    entre o saldo teórico da fila e o estoque real (FBA + Full) para detectar perdas/saídas não registradas.
+    Medido em 12/09: 228 de 3.500 un vendidas (7%) sem lastro de compra, concentradas em PA2006 (113),
+    Suporte de barra de apoio (99) e Estetoscópio Rappaport (16).
+12. **Canal Mercado Livre** — implementado na branch `feat/mercado-livre` (fases A–D do
     `docs/PLANO_MERCADO_LIVRE.md`). Falta: **aplicar `0018_ml_views.sql`** no SQL Editor (a 0017 já foi aplicada),
     conferir as telas em `/ml`, e decidir se vai para produção (merge + `ML_*` no Railway + `NEXT_PUBLIC_ML_ENABLED`
     na Vercel). Fase E (webhooks) e F (Mercado Ads) não iniciadas.
