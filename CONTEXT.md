@@ -223,10 +223,16 @@ Ajustes feitos na sessão 2 por causa disso:
     duas variações do estetoscópio Rappaport apontavam para a cor mais barata. Ambos corrigidos.
     Sobram 6 unidades sem lastro (estoque anterior à primeira nota). A view `v_product_link_health`
     (0024) automatiza esse cruzamento — foi ele que achou os dois erros.
-12. **Canal Mercado Livre** — implementado na branch `feat/mercado-livre` (fases A–D do
-    `docs/PLANO_MERCADO_LIVRE.md`). Falta: **aplicar `0018_ml_views.sql`** no SQL Editor (a 0017 já foi aplicada),
-    conferir as telas em `/ml`, e decidir se vai para produção (merge + `ML_*` no Railway + `NEXT_PUBLIC_ML_ENABLED`
-    na Vercel). Fase E (webhooks) e F (Mercado Ads) não iniciadas.
+12. **Canal Mercado Livre** — **mergeado na `main` e no ar** (12/09/2026). Migrations 0017–0023 aplicadas.
+    Para o ML se atualizar sozinho falta só o ambiente: `ML_CLIENT_ID`, `ML_CLIENT_SECRET`, `ML_USER_ID`,
+    `ML_SITE_ID`, `ML_REDIRECT_URI` no Railway e `NEXT_PUBLIC_ML_ENABLED=true` na Vercel. **Enquanto o
+    Railway tiver as ML_*, não rodar job do ML na máquina local** — o refresh token é de uso único e os
+    dois processos brigam. Fase E (webhooks) não iniciada; Ads (F) foi feita na 0023.
+13. **Bot do Telegram** — pedido em 12/09/2026, desenho combinado: alertas determinísticos em SQL
+    (ruptura, ACOS acima do alvo, dia negativo, job falho) + briefing diário gerado por Claude
+    (`claude-opus-5`) a partir de um pacote de dados vindo das views, com a regra de que o modelo
+    interpreta e nunca calcula. Cadência: alertas na hora, briefing 7h, análise semanal no domingo.
+    Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
 
