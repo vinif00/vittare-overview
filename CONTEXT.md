@@ -205,8 +205,11 @@ Ajustes feitos na sessão 2 por causa disso:
 8. Fase 5: resumo diário por Telegram (hook já existe em `syncRun.ts → notifyFailure`, reutilizar).
 9. Tela "Detalhe do produto" (gráficos por ASIN + lotes de compra via `v_purchase_lots`, mostrando `qty_in_stock_cost`) — ainda não criada.
 10. Gerar tipos com `supabase gen types typescript` e substituir `packages/db/src/types.ts`.
-11. **Custo histórico (FIFO)** — combinado com o dono em 12/09/2026, aguardando ele subir o histórico
-    completo de notas em `itens_nfe`. Hoje existe UM custo por produto (últimas N compradas, N = estoque
+11. **Custo histórico (FIFO)** — migrations **0024** (calcula + compara, seguro) e **0025** (troca as
+    margens para FIFO) escritas em 12/09/2026, aguardando aplicação. Simulação sobre os dados reais:
+    custo FIFO R$ 366.294,60 vs R$ 370.673,62 da regra atual → a margem histórica sobe R$ 4.379,01,
+    com só 6 unidades sem lastro. Aplicar a 0024, conferir `v_cost_compare_monthly` /
+    `v_cost_compare_product`, e só então a 0025. Contexto original: Hoje existe UM custo por produto (últimas N compradas, N = estoque
     Amazon) aplicado a todas as vendas, inclusive as de meses atrás, e ele muda quando entra nota nova.
     Plano: view de FIFO com fila de lotes por produto (EAN) consumida em ordem cronológica **pelos dois
     canais juntos** (mesmo estoque físico), congelando o custo de cada venda. Divisão acertada nas telas:
@@ -214,8 +217,12 @@ Ajustes feitos na sessão 2 por causa disso:
     Pontos a resolver na implementação: desempate por horário do pedido (não só data), `units_per_sku`
     consumindo N unidades por venda, devolução vendável voltando para a fila, e um confronto periódico
     entre o saldo teórico da fila e o estoque real (FBA + Full) para detectar perdas/saídas não registradas.
-    Medido em 12/09: 228 de 3.500 un vendidas (7%) sem lastro de compra, concentradas em PA2006 (113),
-    Suporte de barra de apoio (99) e Estetoscópio Rappaport (16).
+    O histórico completo de notas subiu em 12/09 (430 linhas, set/2025→set/2026). O que parecia falta
+    de nota era **vínculo trocado**: `MBA024-VIT` (Amazon) apontava para o produto da Supermedy em vez
+    do da Mobil (custo R$ 99 em vez de R$ 115,02; a margem 30d do item foi de +0,55 para −127,61), e as
+    duas variações do estetoscópio Rappaport apontavam para a cor mais barata. Ambos corrigidos.
+    Sobram 6 unidades sem lastro (estoque anterior à primeira nota). A view `v_product_link_health`
+    (0024) automatiza esse cruzamento — foi ele que achou os dois erros.
 12. **Canal Mercado Livre** — implementado na branch `feat/mercado-livre` (fases A–D do
     `docs/PLANO_MERCADO_LIVRE.md`). Falta: **aplicar `0018_ml_views.sql`** no SQL Editor (a 0017 já foi aplicada),
     conferir as telas em `/ml`, e decidir se vai para produção (merge + `ML_*` no Railway + `NEXT_PUBLIC_ML_ENABLED`
