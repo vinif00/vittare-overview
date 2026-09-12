@@ -1,0 +1,66 @@
+/**
+ * Worker: agenda os jobs (node-cron) e expõe um HTTP mínimo para
+ *   GET  /health
+ *   POST /sync?job=<nome|all>   (header: x-sync-secret) — usado pelo botão "Sincronizar agora"
+ * Fuso: TZ do .env (America/Sao_Paulo).
+ */
+import http from "node:http";
+import cron from "node-cron";
+import { env } from "./lib/env.js";
+import { log } from "./lib/logger.js";
+import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
+import { setPrice } from "./lib/pricing.js";
+
+const e = env();
+const tz = e.TZ;
+
+// ---- Agenda ----
+const every2h = "0 */2 * * *";
+cron.schedule(every2h, () => runJobSafe("orders").then(() => runJobSafe("finances")), { timezone: tz });
+cron.schedule("0 */6 * * *", () => runJobSafe("inventory"), { timezone: tz });
+cron.schedule("0 5 * * *", () => runJobSafe("listings").then(() => runJobSafe("fee_estimates")), { timezone: tz });
+cron.schedule("0 6 * * *", () => runJobSafe("traffic"), { timezone: tz });
+cron.schedule("0 7 * * *", () => runJobSafe("ads"), { timezone: tz });
+cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
+// TODO(Fase 5): "0 8 * * *" → resumo diário por Telegram/e-mail (vendas por item + estoque crítico)
+
+log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | ads 07:00");
+
+// ---- Sync inicial ao subir (backfill se cursores vazios) ----
+if (process.env.RUN_ON_START !== "false") {
+  runFullSync().catch((err) => log.error({ err }, "sync inicial falhou"));
+}
+
+// ---- HTTP ----
+http.createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  if (req.method === "GET" && url.pathname === "/health") {
+    res.writeHead(200, { "content-type": "application/json" }); return void res.end(JSON.stringify({ ok: true, ts: new Date().toISOString() }));
+  }
+  if (req.method === "POST" && url.pathname === "/sync") {
+    if (req.headers["x-sync-secret"] !== e.SYNC_SECRET) { res.writeHead(401); return void res.end(); }
+    const job = url.searchParams.get("job") ?? "all";
+    if (job !== "all" && !(job in JOBS)) { res.writeHead(400); return void res.end("job inválido"); }
+    // responde já e roda em background
+    res.writeHead(202, { "content-type": "application/json" }); res.end(JSON.stringify({ started: job }));
+    if (job === "all") runFullSync().catch(() => {}); else runJobSafe(job as JobName).catch(() => {});
+    return;
+  }
+  // POST /price  { sku, price, reason? }  (header: x-sync-secret) — botão "Igualar" / edição de preço no site
+  if (req.method === "POST" && url.pathname === "/price") {
+    if (req.headers["x-sync-secret"] !== e.SYNC_SECRET) { res.writeHead(401); return void res.end(); }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    try {
+      const { sku, price, reason, requestedBy } = JSON.parse(body || "{}") as { sku?: string; price?: number; reason?: string; requestedBy?: string };
+      if (!sku || !(Number(price) > 0)) { res.writeHead(400); return void res.end("sku e price obrigatórios"); }
+      const result = await setPrice(sku, Number(price), { reason, requestedBy });
+      res.writeHead(result.status === "ACCEPTED" ? 200 : 422, { "content-type": "application/json" });
+      return void res.end(JSON.stringify(result));
+    } catch (err) {
+      res.writeHead(500, { "content-type": "application/json" });
+      return void res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+    }
+  }
+  res.writeHead(404); res.end();
+}).listen(e.WORKER_PORT, () => log.info({ port: e.WORKER_PORT }, "worker http up"));

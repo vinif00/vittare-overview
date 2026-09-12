@@ -1,0 +1,73 @@
+import { db } from "./supabase.js";
+import { env } from "./env.js";
+import { log } from "./logger.js";
+
+/** Envolve um job: registra em sync_runs, captura erro, persiste cursor. */
+export async function runJob<T>(
+  job: string,
+  fn: (ctx: { cursor: Record<string, unknown> | null; setCursor: (c: Record<string, unknown>) => void; addRows: (n: number) => void }) => Promise<T>,
+): Promise<T | undefined> {
+  const tenantId = env().TENANT_ID;
+  const started = Date.now();
+
+  const { data: run } = await db().from("sync_runs").insert({ tenant_id: tenantId, job }).select("id").single();
+  const { data: cur } = await db().from("sync_cursors").select("cursor").eq("tenant_id", tenantId).eq("job", job).maybeSingle();
+
+  let rows = 0;
+  let newCursor: Record<string, unknown> | null = null;
+  log.info({ job, cursor: cur?.cursor }, "job start");
+
+  try {
+    const result = await fn({
+      cursor: (cur?.cursor as Record<string, unknown>) ?? null,
+      setCursor: (c) => (newCursor = c),
+      addRows: (n) => (rows += n),
+    });
+    if (newCursor) {
+      await db().from("sync_cursors").upsert({ tenant_id: tenantId, job, cursor: newCursor, updated_at: new Date().toISOString() });
+    }
+    await db().from("sync_runs").update({ status: "ok", finished_at: new Date().toISOString(), rows_written: rows, cursor: newCursor }).eq("id", run!.id);
+    log.info({ job, rows, ms: Date.now() - started }, "job ok");
+    await refreshDashboard(job);
+    return result;
+  } catch (err) {
+    const message = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
+    // O cursor só é setado depois que os dados já foram persistidos → seguro salvar mesmo com erro (retoma de onde parou).
+    if (newCursor) {
+      await db().from("sync_cursors").upsert({ tenant_id: tenantId, job, cursor: newCursor, updated_at: new Date().toISOString() });
+    }
+    await db().from("sync_runs").update({ status: "error", finished_at: new Date().toISOString(), rows_written: rows, error: message.slice(0, 4000) }).eq("id", run!.id);
+    log.error({ job, err: message }, "job error");
+    await notifyFailure(job, message);
+    return undefined;
+  }
+}
+
+/**
+ * Atualiza a materialização da margem (migration 0005). Jobs que não mexem em pedidos/taxas/custo não precisam.
+ * Se a migration ainda não foi aplicada, só loga um aviso.
+ */
+const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory"]);
+export async function refreshDashboard(job: string) {
+  if (!REFRESH_AFTER.has(job)) return;
+  const t = Date.now();
+  const { error } = await db().rpc("refresh_dashboard");
+  if (error) log.warn({ job, err: error.message }, "refresh_dashboard falhou (migration 0005 aplicada?)");
+  else log.info({ job, ms: Date.now() - t }, "dashboard atualizado");
+}
+
+async function notifyFailure(job: string, message: string) {
+  const e = env();
+  if (!e.TELEGRAM_BOT_TOKEN || !e.TELEGRAM_CHAT_ID) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${e.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: e.TELEGRAM_CHAT_ID, text: `⚠️ Sync "${job}" falhou:\n${message.slice(0, 500)}` }),
+    });
+  } catch { /* ignore */ }
+}
+
+export async function saveRaw(source: string, key: string | null, payload: unknown) {
+  await db().from("raw_payloads").insert({ tenant_id: env().TENANT_ID, source, key, payload });
+}

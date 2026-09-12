@@ -1,0 +1,184 @@
+# CONTEXT.md — Estado do projeto e handoff
+
+> Leia este arquivo inteiro antes de qualquer alteração. Ele é a memória do projeto.
+> Atualize a seção "Histórico" e "Próximos passos" ao final de cada sessão de trabalho.
+
+## O que é
+
+Dashboard privado para gerenciar uma conta de vendedor na **Amazon Brasil** (marketplace `A2Q3Y263D00KWC`).
+Mostra vendas diárias, margem real (receita − taxas Amazon − custo de aquisição − imposto − ads),
+unidades vendidas por item/dia, conversão e visitas por ASIN, estoque FBA com dias de cobertura e sugestão de compra.
+
+Dono: um único vendedor (por enquanto). Arquitetura já é multi-tenant (`tenant_id` em todas as tabelas + RLS)
+porque existe a intenção de vender o produto no futuro.
+
+Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
+
+## Decisões de arquitetura (não reabrir sem motivo forte)
+
+| Decisão | Motivo |
+|---|---|
+| Site **nunca** chama a Amazon; um **worker** puxa em horário fixo e grava no Supabase | Rate limits baixos da SP-API, relatórios assíncronos, dados de tráfego atrasam 1–2 dias |
+| Regras de negócio (margem, cobertura) em **views SQL** (`supabase/migrations/0002_views.sql`) | Uma fonte da verdade; site só faz SELECT; fácil auditar |
+| Custo unitário = **média das últimas N unidades compradas, N = estoque atual na Amazon** (`v_product_unit_cost`, migration 0004) | Reflete o custo real do que está na prateleira; o último lote entra parcialmente. Fallback: último lote quando não há estoque. `settings.cost_method` = stock \| avg \| last |
+| Taxas: **real** (Finances API) quando existe evento, senão **estimada** (Product Fees API) com flag `fees_estimated` | Eventos financeiros só aparecem após o envio |
+| Ads alocado **por dia**, nunca por pedido; fonte = Ads API se houver, senão `CostOfAdvertising` da Finances | Ads API precisa de aprovação separada; Finances já tem o total |
+| Cobertura = estoque ÷ (0,6 × média 7d + 0,4 × média 30d) | Reage a tendência sem oscilar |
+| Auth = Supabase Auth, cadastro público **desligado**, MFA TOTP | Só o dono acessa; usuários criados manualmente |
+| Worker em container (Railway/Fly) com `node-cron`; site na Vercel | Polling de relatórios dura minutos; serverless não serve bem |
+| `raw_payloads` guarda JSON bruto de cada chamada | Reprocessar sem chamar a Amazon de novo |
+| Upserts idempotentes por chave natural; eventos financeiros usam `stableId()` (sha1 determinístico) | A Amazon não fornece id por linha de evento |
+
+## Estrutura
+
+```
+amz-dash/
+├─ CLAUDE.md                 ← instruções para agentes de IA (convenções, comandos)
+├─ CONTEXT.md                ← este arquivo
+├─ README.md                 ← setup humano passo a passo
+├─ .env.example              ← todas as variáveis (PLACEHOLDER = preencher)
+├─ docs/PLANO_DASHBOARD_AMAZON.md
+├─ supabase/migrations/
+│   ├─ 0001_init.sql         ← tabelas (tenants, profiles, settings, sku_map, amazon_orders, amazon_order_items,
+│   │                           financial_events, fee_estimates, traffic_daily, ads_daily, inventory_snapshots,
+│   │                           sync_runs, sync_cursors, raw_payloads) + views-ponte v_products / v_purchase_items → itens_nfe
+│   ├─ 0002_views.sql        ← v_product_unit_cost, v_sku_cost, v_order_item_fees_real, v_order_item_margin,
+│   │                           v_daily_units, v_ads_spend_daily, v_daily_pnl, v_inventory_latest,
+│   │                           v_stock_coverage, v_product_summary_30d
+│   ├─ 0003_rls.sql          ← RLS por tenant (função current_tenant_id())
+│   └─ 0004_cost_from_stock.sql ← v_product_stock, v_product_unit_cost (custo pelas últimas N compradas), v_purchase_lots
+├─ packages/db/              ← @amz/db: tipos TS das tabelas/views + createServiceClient
+├─ apps/worker/              ← @amz/worker (Node 22, TS, ESM)
+│   ├─ src/index.ts          ← cron + HTTP (/health, POST /sync?job=… com x-sync-secret)
+│   ├─ src/cli.ts            ← `npm run sync -- <job|all>`
+│   ├─ src/ads-auth.ts       ← `npm run ads:auth`: OAuth da Ads API → refresh token + profile ids
+│   ├─ src/spapi/client.ts   ← LWA token, token-bucket por operação, retry/backoff
+│   ├─ src/spapi/reports.ts  ← createReport → poll → download → gunzip → parseTsv
+│   ├─ src/jobs/{orders,finances,traffic,inventory,listings,fees,ads}.ts
+│   ├─ src/lib/{env,logger,supabase,syncRun,util}.ts
+│   └─ Dockerfile
+└─ apps/web/                 ← @amz/web (Next.js 15 App Router, Tailwind v4, Supabase SSR, Recharts)
+    ├─ middleware.ts         ← redireciona não-logado para /login
+    ├─ app/login             ← e-mail + senha (server actions)
+    ├─ app/(app)/            ← layout com nav; páginas: / (visão geral), produtos, vendas-diarias,
+    │                           estoque, pedidos, publicidade, configuracoes
+    ├─ lib/queries.ts        ← todas as leituras (views) — RLS filtra o tenant
+    └─ lib/format.ts         ← BRL, %, datas
+```
+
+## Estado atual (11/09/2026)
+
+**Feito e compilando** (`npm run typecheck` e `next build` passam):
+- Schema completo + views + RLS + custo pelas últimas N unidades compradas (0004).
+- Worker completo para: listings (SKU↔ASIN↔EAN), orders (backfill + incremental), finances, fee_estimates, inventory, traffic. Ads = esqueleto documentado.
+- Site com login, 7 telas, botão "Sincronizar agora", edição de regras (imposto, lead time, cobertura, alerta), vinculação manual de SKU → produto.
+
+**Primeira execução real feita em 11/09/2026 (sessão 2).** Credenciais preenchidas em `apps/worker/.env` e `apps/web/.env.local`
+(`WORKER_URL=http://localhost:8080` por enquanto). Supabase com migrations aplicadas, 1 tenant, 1 usuário/profile (owner).
+Resultados dos jobs:
+- `listings` OK: 79 SKUs; após correção do pageSize, 70 com EAN e 55 vinculados. Cabeçalho do relatório BR funcionou sem ajuste.
+- `inventory` OK: 100 linhas.
+- `orders`: ~2500+ pedidos em 90 dias. `getOrders` é limitado a ~1 req/min pela Amazon → backfill leva ~30 min só nas páginas,
+  mais `getOrderItems` (0,5/s) por pedido. Roda em background.
+- `traffic`: 3 janelas de 14 dias OK, depois `429 QuotaExceeded` em `createReport` (cota real é menor que o burst configurado).
+- `fee_estimates`: 0 linhas na primeira vez porque depende de `amazon_order_items` (rodar depois de orders).
+- `finances` OK: 38.044 eventos (90 dias).
+- `ads` OK: 2.333 linhas (90 dias).
+
+Ajustes feitos na sessão 2 por causa disso:
+- `spapi/client.ts`: retry em 429 espera ao menos `1/rate` segundos e até 10 tentativas (antes desistia em ~1 min).
+- `lib/syncRun.ts`: cursor é persistido mesmo quando o job falha (o cursor só é setado após dados gravados).
+- `jobs/traffic.ts`: upsert + cursor por janela de 14 dias (progresso não se perde no 429).
+- `jobs/orders.ts`: cursor avança logo após paginar; itens pendentes (`items_synced=false`) são retomados na execução seguinte.
+- Para rodar o worker localmente é obrigatório `npm run build -w packages/db` antes (o worker importa `@amz/db/dist`).
+- `jobs/listings.ts`: **bug corrigido** — `searchCatalogItems` devolve 10 itens por página por padrão; o lote era de 20 ASINs,
+  então metade ficava sem EAN. Agora `pageSize: 20`, guarda todos os identificadores (EAN/GTIN/UPC) do ASIN e escolhe o que
+  bate com a NF-e; normaliza GTIN-14 com zero à esquerda. Resultado: 70/79 com EAN, 55/79 vinculados (antes 35/26).
+- **Ads API implementada** (`jobs/ads.ts`, reporting v3 `spAdvertisedProduct`, janelas de 31 dias, refaz D-14..D-1 a cada
+  execução). Primeira execução: 2.333 linhas em `ads_daily` (90 dias). Tela Publicidade (`apps/web/app/(app)/publicidade`)
+  com KPIs (gasto, vendas 7d, ACOS, ROAS, CTR), gráfico diário, tabela por campanha e por ASIN. Agregação de exibição em TS
+  (`getAdsDaily`), a regra de negócio (gasto por dia no P&L) continua na view `v_ads_spend_daily`.
+- **BLOQUEADOR ATUAL — migration 0005 pendente.** Com dados reais, `v_daily_pnl` demora > 8 s (agrega 38k eventos financeiros
+  + recalcula custo por item) e o Supabase cancela por `statement timeout` → Visão geral, Produtos, Vendas diárias e Estoque
+  vazios no site (o `queries.ts` engole o erro e devolve `[]`). `supabase/migrations/0005_performance.sql` cria índices,
+  `mv_order_item_margin` (materialização), a view-porteira `v_order_item_margin_cached` (filtra por tenant, pois matview não
+  tem RLS) e `refresh_dashboard()`; `v_daily_units`/`v_daily_pnl` passam a ler do cache. O worker chama `refresh_dashboard()`
+  ao fim de orders/finances/fee_estimates/listings/inventory (`lib/syncRun.ts`). **Precisa ser colada no SQL Editor do
+  Supabase** (não há acesso direto ao banco a partir deste ambiente). Depois: `npm run sync -- inventory` para popular o cache.
+- **Migration 0006 (`0006_cost_cache.sql`)**: `v_sku_cost` levava > 8 s para o usuário logado (RLS degrada o plano de
+  `v_product_unit_cost`) → tela Produtos vazia. Materializa o custo (`mv_product_unit_cost` + `v_product_unit_cost_cached`),
+  `v_sku_cost` lê do cache, `refresh_dashboard()` atualiza custo e depois margem; `authenticated` pode chamá-la e o site
+  chama ao salvar regras / vincular SKU. Porteiras usam `current_user not in (anon, authenticated)` para o refresh como postgres.
+- **Migration 0007 (`0007_nfe_sem_gtin.sql`)**: `itens_nfe.ean = 'SEM GTIN'` era tratado como EAN → 6 produtos viravam um só
+  e sumiam da lista de vínculo (ex.: Shiafoot). `nfe_product_key()` só aceita 8–14 dígitos como EAN; senão usa `produto_id`
+  (`FORN:cnpj:codigo`) / `codigo_produto`. Esses produtos não têm EAN, então o vínculo é manual em Configurações (sugestão por título).
+- **Migration 0008 (`0008_kits.sql`)**: `sku_map.units_per_sku` (default 1) para kits/fardos. `v_sku_cost` multiplica o custo
+  pelo fator; `v_product_stock` conta o estoque do kit × fator (entra no N do custo). Já vincula `HIGIFRAL-FARDO 8` → Higifral C/05 × 8.
+  Configurações → seção "SKUs vinculados" edita produto e fator; `linkSku` grava `units_per_sku`.
+- **Migration 0009 (`0009_pending_orders.sql`)**: itens de pedidos Pending/Unshipped com `item_price = 0` ficam fora da
+  margem (antes entravam com receita 0 e custo cheio). Vínculos feitos direto no banco na sessão 2: BIC0948-VIT → 7898523737281
+  (CJ AP BIC, CBEMED), B20-VIT-NOVA → 7908598901118 (mesmo produto do B20-BANHO-SUPERMEDY).
+- **Migration 0010 (`0010_sku_image.sql`)**: `sku_map.image_url`. O relatório de listagens vem sem `image-url` no BR; a imagem MAIN vem da Catalog API (`includedData=identifiers,images`) no job listings. Tela Produtos mostra miniatura.
+- **Dark mode**: tokens em `:root` / `[data-theme=dark]` / `prefers-color-scheme` no `globals.css` (Tailwind v4 `@theme inline`),
+  toggle claro/sistema/escuro na nav (`components/ThemeToggle.tsx`, localStorage `theme`, script anti-flash no `layout.tsx`).
+  Gráficos usam `var(--chart-*)`. Regra: nunca cor fixa nos componentes; `text-bg` no lugar de `text-white` sobre `bg-ink`.
+- **Migration 0011 (`0011_shipping_discount.sql`)**: frete grátis FBA = ShippingPrice + ShippingDiscount (Orders) e
+  ShippingCharge + Promotion (Finances). Nova coluna `amazon_order_items.shipping_discount` (worker preenche; backfill do raw).
+  Receita líquida abate `shipping_discount`; `total_fees` exclui eventos Promotion (senão conta 2×). Margem igual, receita/taxas/imposto corretos.
+- **Preços / Buy Box (migration 0012)**: job `pricing` (Product Pricing `getItemOffersBatch`, 20 ASINs/req, cron a cada hora)
+  grava `sku_pricing`; `v_sku_fee_profile` (comissão % + taxas fixas por SKU, eventos reais 90d, fallback fee_estimates);
+  `v_sku_pricing` calcula margem no meu preço, no total da oferta em destaque (preço + frete dela), no "preço competitivo"
+  (`getCompetitiveSummary` → referencePrices.CompetitivePrice) e no preço estimado para destaque (`getFeaturedOfferExpectedPriceBatch`,
+  FOEP); `match_price` = FOEP válido, senão total da oferta em destaque. Ponto de equilíbrio = (custo + fixas) ÷ (1 − comissão − imposto).
+  Botão "Igualar" na aba Produtos → server action → `POST /price` no worker → `lib/pricing.ts` (Listings Items
+  `patchListingsItem`, `purchasable_offer`), auditoria em `price_changes`. Requer worker rodando (`npm run dev:worker`).
+  `sku_map.price` = preço do relatório de listagens (fallback quando minha oferta não aparece nas ofertas).
+- `jobs/traffic.ts`: a seção `salesAndTrafficByAsin` vem agregada na janela inteira (sem `date`), mesmo com
+  `dateGranularity=DAY` → um relatório por dia; backfill limitado a 35 dias (createReport ≈ 1/min).
+- `fee_estimates` OK após orders: 51 SKUs.
+- Configurações → Mapa de SKUs: sugestão automática de produto por semelhança de título (`apps/web/lib/match.ts`),
+  pré-selecionada no select (borda verde = forte, amarela = conferir). O usuário confirma com "Vincular".
+
+## O que falta do usuário (bloqueadores)
+
+1. ~~Tabela de compras~~ **Resolvido**: é `public.itens_nfe` (uma linha por item de NF-e de entrada). Views-ponte
+   `v_purchase_items` / `v_products` em `0001_init.sql` já apontam para ela. Produto = EAN (não há tabela de produtos).
+   Custo unitário = `preco_unitario_final` (já rateado com frete/impostos). Filtros: `nota_cancelada=false`,
+   `considerar_estoque=true`, `tipo_movimento='compra'`, `status_nfe=100`. `itens_nfe` não tem `tenant_id`:
+   as views usam `default_tenant_id()` (primeiro tenant) — trocar quando virar multi-tenant.
+2. **Credenciais SP-API**: LWA client id/secret, refresh token, seller id → `.env` do worker.
+3. **Supabase**: URL, anon key, service role key. Rodar as 3 migrations. Criar o usuário em Authentication e inserir em `profiles`.
+4. ~~Ads API~~ **Resolvido (sessão 2)**: OAuth feito, `ADS_REFRESH_TOKEN`/`ADS_PROFILE_ID` no `.env`, job `ads` rodando. (Histórico: criar Security Profile LWA no developer.amazon.com,
+   adicionar `http://localhost:8080/ads/callback` em Allowed Return URLs, atribuir o escopo `advertising::campaign_management`
+   no Advanced Tools Center → My Apps, e rodar `npm run ads:auth` (gera ADS_REFRESH_TOKEN e lista ADS_PROFILE_ID).
+5. **Alíquota de imposto** efetiva (`settings.tax_pct`) — pode preencher pela UI.
+
+## Riscos conhecidos / onde a primeira execução pode quebrar
+
+- `finances.ts`: os nomes de `FeeType`/`ChargeType` variam (ex.: `Commission`, `FBAPerUnitFulfillmentFee`, `Principal`, `ShippingCharge`). A view `v_order_item_fees_real` filtra por `ilike`; conferir com dados reais em `raw_payloads` e ajustar os filtros da view.
+- `traffic.ts`: o relatório às vezes retorna `CANCELLED` quando não há dados no intervalo; tratado como erro do job — aceitável, mas pode virar "pular janela".
+- `listings.ts`: colunas do `GET_MERCHANT_LISTINGS_ALL_DATA` no marketplace BR podem vir em português (`sku`, `asin1`, `item-name`…). Conferir cabeçalho real e ajustar `parseTsv` keys.
+- `inventory.ts`: `getInventorySummaries` só cobre FBA. Estoque FBM (em casa) não é sincronizado; se necessário, calcular por compras − vendas (ver plano §4.1).
+- `fees.ts`: usa `@ts-expect-error` num join do supabase-js; se gerar tipos com `supabase gen types`, remover.
+- `orders.ts`: pedidos `Pending` chegam sem preço; o incremental refaz quando `LastUpdateDate` muda. Backfill via relatório (`ordersBackfillReport`) não implementado — para > 6 meses de histórico vale implementar.
+- Fuso: `v_order_item_margin` converte `purchase_date` para `settings.timezone`; `v_ads_spend_daily` usa `America/Sao_Paulo` fixo.
+- Vercel: o site usa cookies (dinâmico), fine. O `WORKER_URL` precisa ser público (Railway dá domínio).
+
+## Próximos passos (em ordem)
+
+1. **Aplicar `0012_pricing.sql` no SQL Editor** (0005–0011 já aplicadas); depois `npm run sync -- pricing` e subir o worker (`npm run dev:worker`) para o botão Igualar (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
+2. ~~Preencher `.env` → rodar migrations 0001–0004~~ feito.
+3. `npm run sync -- listings` → verificar `sku_map` e quantos `product_id` foram vinculados.
+4. `npm run sync -- orders` (backfill 90 dias) → checar tela Visão geral.
+4. `npm run sync -- finances` → inspecionar `select distinct fee_type, event_group from financial_events` e ajustar filtros em `v_order_item_fees_real`.
+5. `npm run sync -- inventory`, `traffic`, `fee_estimates`.
+6. Deploy: worker no Railway (Dockerfile na raiz do contexto = repo), site na Vercel (root dir `apps/web`), env vars.
+7. ~~Fase 4: Ads API~~ feito na sessão 2. Falta só Sponsored Brands/Display se um dia forem usados (hoje só SP).
+8. Fase 5: resumo diário por Telegram (hook já existe em `syncRun.ts → notifyFailure`, reutilizar).
+9. Tela "Detalhe do produto" (gráficos por ASIN + lotes de compra via `v_purchase_lots`, mostrando `qty_in_stock_cost`) — ainda não criada.
+10. Gerar tipos com `supabase gen types typescript` e substituir `packages/db/src/types.ts`.
+
+## Histórico
+
+- **2026-09-11** — Sessão 1 (Claude): plano, schema, views, RLS, worker completo (exceto Ads), site com 7 telas, build OK. Ponte com `itens_nfe` definida. Custo por estoque (0004). SQL validado só sintaticamente (pglast). Nada executado contra APIs reais.
+- **2026-09-11** — Sessão 2 (Claude Code, terminal): primeira execução real. Build do `@amz/db`, `.env` do worker e `.env.local` do site preenchidos, `SYNC_SECRET` gerado. listings/inventory OK; orders/finances rodando; traffic parcial (quota). Retry 429 mais paciente, cursor por janela (traffic) e cursor antecipado + retomada de itens (orders). Site rodando em `http://localhost:3000`.
