@@ -26,9 +26,14 @@ cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
 
 log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | ads 07:00");
 
-// ---- Sync inicial ao subir (backfill se cursores vazios) ----
-if (process.env.RUN_ON_START !== "false") {
+// ---- Sync inicial ao subir ----
+// Só em produção (Railway: NODE_ENV=production no Dockerfile) ou com RUN_ON_START=true.
+// Em dev o `tsx watch` reinicia a cada edição de arquivo e dispararia um sync completo toda vez (queima cota da Amazon).
+const runOnStart = process.env.RUN_ON_START === "true" || (process.env.NODE_ENV === "production" && process.env.RUN_ON_START !== "false");
+if (runOnStart) {
   runFullSync().catch((err) => log.error({ err }, "sync inicial falhou"));
+} else {
+  log.info("dev: sem sync na largada (use `npm run sync -- <job>` ou o cron)");
 }
 
 // ---- HTTP ----
