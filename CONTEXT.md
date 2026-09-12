@@ -172,7 +172,11 @@ Ajustes feitos na sessão 2 por causa disso:
 4. `npm run sync -- orders` (backfill 90 dias) → checar tela Visão geral.
 4. `npm run sync -- finances` → inspecionar `select distinct fee_type, event_group from financial_events` e ajustar filtros em `v_order_item_fees_real`.
 5. `npm run sync -- inventory`, `traffic`, `fee_estimates`.
-6. Deploy: worker no Railway (Dockerfile na raiz do contexto = repo), site na Vercel (root dir `apps/web`), env vars.
+6. Deploy (preparado na sessão 2: git iniciado, `apps/web/vercel.json` + `prebuild` compilam `@amz/db` antes do `next build`, build de produção testado):
+   a) criar repo no GitHub e `git push`; b) Railway: serviço a partir do repo, Dockerfile `apps/worker/Dockerfile`, env vars = `apps/worker/.env`
+   (sem `WORKER_PORT` fixo se o Railway injetar PORT — hoje o worker usa `WORKER_PORT`, default 8080), gerar domínio público;
+   c) Vercel: importar repo, Root Directory `apps/web`, env vars = `apps/web/.env.local.example` com `WORKER_URL` = domínio do Railway
+   e `SYNC_SECRET` igual ao do worker; d) Supabase Auth → URL Configuration: Site URL = domínio da Vercel.
 7. ~~Fase 4: Ads API~~ feito na sessão 2. Falta só Sponsored Brands/Display se um dia forem usados (hoje só SP).
 8. Fase 5: resumo diário por Telegram (hook já existe em `syncRun.ts → notifyFailure`, reutilizar).
 9. Tela "Detalhe do produto" (gráficos por ASIN + lotes de compra via `v_purchase_lots`, mostrando `qty_in_stock_cost`) — ainda não criada.
