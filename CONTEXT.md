@@ -172,7 +172,7 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Próximos passos (em ordem)
 
-1. **Aplicar `0013_returns.sql` no SQL Editor** (0005–0012 já aplicadas); depois `npm run sync -- returns` (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
+1. ~~Migrations 0005–0013~~ todas aplicadas. Nada pendente no banco. (0005 já aplicada). Depois vincular os SKUs sem EAN em Configurações. Depois `npm run sync -- inventory` para popular o cache e conferir Visão geral.
 2. ~~Preencher `.env` → rodar migrations 0001–0004~~ feito.
 3. `npm run sync -- listings` → verificar `sku_map` e quantos `product_id` foram vinculados.
 4. `npm run sync -- orders` (backfill 90 dias) → checar tela Visão geral.
@@ -192,3 +192,6 @@ Ajustes feitos na sessão 2 por causa disso:
 
 - **2026-09-11** — Sessão 1 (Claude): plano, schema, views, RLS, worker completo (exceto Ads), site com 7 telas, build OK. Ponte com `itens_nfe` definida. Custo por estoque (0004). SQL validado só sintaticamente (pglast). Nada executado contra APIs reais.
 - **2026-09-11** — Sessão 2 (Claude Code, terminal): primeira execução real. Build do `@amz/db`, `.env` do worker e `.env.local` do site preenchidos, `SYNC_SECRET` gerado. listings/inventory OK; orders/finances rodando; traffic parcial (quota). Retry 429 mais paciente, cursor por janela (traffic) e cursor antecipado + retomada de itens (orders). Site rodando em `http://localhost:3000`.
+- **2026-09-12** — Sessão 2 (cont.): migrations 0005–0013 (cache de margem/custo, SEM GTIN, kits, pending, frete grátis, imagens,
+  preços/Buy Box, devoluções); Ads API; dark mode; SubmitButton; tabela de preços com Igualar/Subir (Listings API); git iniciado,
+  build de produção OK, roteiro de deploy (Railway + Vercel) em "Próximos passos". Worker local em `npm run dev:worker` sem sync na largada.
