@@ -19,6 +19,17 @@ const schema = z.object({
   ADS_PROFILE_ID: z.string().optional(),
   ADS_ENDPOINT: z.string().url().default("https://advertising-api.amazon.com"),
 
+  // Mercado Livre — canal apartado (docs/PLANO_MERCADO_LIVRE.md).
+  // TODAS opcionais de propósito: o worker de produção (Railway) não tem essas variáveis e
+  // precisa continuar subindo exatamente como hoje. Sem elas, mlConfigured() = false e nenhum
+  // job/cron do ML é registrado. O refresh token NÃO fica aqui (é rotativo) — vive em ml_credentials.
+  ML_CLIENT_ID: z.string().optional(),
+  ML_CLIENT_SECRET: z.string().optional(),
+  ML_USER_ID: z.string().optional(),                                   // preenchido após o 1º OAuth
+  ML_SITE_ID: z.string().default("MLB"),
+  ML_REDIRECT_URI: z.string().url().optional(),
+  ML_ENDPOINT: z.string().url().default("https://api.mercadolibre.com"),
+
   TZ: z.string().default("America/Sao_Paulo"),
   BACKFILL_DAYS: z.coerce.number().int().positive().default(90),
   SYNC_SECRET: z.string().min(8),
@@ -48,4 +59,10 @@ export function env(): Env {
 export function adsConfigured(): boolean {
   const e = env();
   return !!(e.ADS_CLIENT_ID && e.ADS_CLIENT_SECRET && e.ADS_REFRESH_TOKEN && e.ADS_PROFILE_ID);
+}
+
+/** Canal Mercado Livre ligado? Sem isso, nenhum job/cron do ML existe (produção segue só com a Amazon). */
+export function mlConfigured(): boolean {
+  const e = env();
+  return !!(e.ML_CLIENT_ID && e.ML_CLIENT_SECRET && e.ML_REDIRECT_URI);
 }

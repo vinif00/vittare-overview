@@ -199,6 +199,11 @@ Ajustes feitos na sessão 2 por causa disso:
 8. Fase 5: resumo diário por Telegram (hook já existe em `syncRun.ts → notifyFailure`, reutilizar).
 9. Tela "Detalhe do produto" (gráficos por ASIN + lotes de compra via `v_purchase_lots`, mostrando `qty_in_stock_cost`) — ainda não criada.
 10. Gerar tipos com `supabase gen types typescript` e substituir `packages/db/src/types.ts`.
+11. **Canal Mercado Livre** — plano em `docs/PLANO_MERCADO_LIVRE.md`. **Apartado da Amazon**: tabelas `ml_*`,
+    views `v_ml_*`, telas `/ml`, jobs `ml_*`; a única coisa compartilhada é o custo das notas
+    (`v_product_unit_cost_cached`). Migrations 0017/0018 aditivas (zero `alter`/`create or replace` em objeto
+    existente), jobs sob `mlConfigured()` e menu sob `NEXT_PUBLIC_ML_ENABLED` → Railway/Vercel de produção não mudam.
+    Mercado Ads fora de escopo. Nada implementado ainda; começa pela Fase A (OAuth + client).
 
 ## Histórico
 
@@ -207,3 +212,7 @@ Ajustes feitos na sessão 2 por causa disso:
 - **2026-09-12** — Sessão 2 (cont.): migrations 0005–0013 (cache de margem/custo, SEM GTIN, kits, pending, frete grátis, imagens,
   preços/Buy Box, devoluções); Ads API; dark mode; SubmitButton; tabela de preços com Igualar/Subir (Listings API); git iniciado,
   build de produção OK, roteiro de deploy (Railway + Vercel) em "Próximos passos". Worker local em `npm run dev:worker` sem sync na largada.
+- **2026-09-12** — Sessão 3 (Claude Code): pesquisa da API do Mercado Livre e `docs/PLANO_MERCADO_LIVRE.md`.
+  Decisão do dono: **canais totalmente separados** (nada de view unificada nem de somar visitas/vendas), compartilhando
+  só o custo das notas fiscais; e tudo testável em dev sem tocar em produção (migrations aditivas, jobs e menu sob flag).
+  Sem alteração de código.

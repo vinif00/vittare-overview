@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "sync": "tsx src/cli.ts",
-    "ads:auth": "tsx src/ads-auth.ts"
+    "ads:auth": "tsx src/ads-auth.ts",
+    "ml:auth": "tsx src/ml-auth.ts"
   },
   "dependencies": {
     "@amz/db": "*",

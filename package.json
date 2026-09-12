@@ -11,7 +11,8 @@
     "build": "npm run build -w packages/db && npm run build -w apps/worker && npm run build -w apps/web",
     "typecheck": "npm run build -w packages/db && npm run typecheck -w apps/worker && npm run typecheck -w apps/web",
     "sync": "npm run sync -w apps/worker --",
-    "ads:auth": "npm run ads:auth -w apps/worker"
+    "ads:auth": "npm run ads:auth -w apps/worker",
+    "ml:auth": "npm run ml:auth -w apps/worker"
   },
   "engines": {
     "node": ">=20"

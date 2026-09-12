@@ -7,6 +7,10 @@ import { syncFeeEstimates } from "./fees.js";
 import { syncAds } from "./ads.js";
 import { syncPricing } from "./pricing.js";
 import { syncReturns } from "./returns.js";
+import { syncMlItems } from "./mlItems.js";
+import { syncMlOrders } from "./mlOrders.js";
+import { syncMlStock } from "./mlStock.js";
+import { mlConfigured } from "../lib/env.js";
 
 export const JOBS = {
   listings: syncListings,
@@ -18,11 +22,19 @@ export const JOBS = {
   ads: syncAds,
   pricing: syncPricing,
   returns: syncReturns,
+  // Canal Mercado Livre (apartado). Só entram no sync completo se mlConfigured() — ver FULL_SYNC_ORDER.
+  ml_items: syncMlItems,
+  ml_orders: syncMlOrders,
+  ml_stock: syncMlStock,
 } as const;
 export type JobName = keyof typeof JOBS;
 
 /** Ordem recomendada para um sync completo (listings primeiro para o mapa SKU existir). */
-export const FULL_SYNC_ORDER: JobName[] = ["listings", "orders", "finances", "fee_estimates", "inventory", "returns", "traffic", "ads", "pricing"];
+const AMAZON_SYNC_ORDER: JobName[] = ["listings", "orders", "finances", "fee_estimates", "inventory", "returns", "traffic", "ads", "pricing"];
+const ML_SYNC_ORDER: JobName[] = ["ml_items", "ml_orders", "ml_stock"];
+export const FULL_SYNC_ORDER: JobName[] = mlConfigured()
+  ? [...AMAZON_SYNC_ORDER, ...ML_SYNC_ORDER]
+  : AMAZON_SYNC_ORDER;
 
 // Evita rodar o mesmo job em paralelo (cron + "sincronizar agora")
 const running = new Set<JobName>();

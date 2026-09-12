@@ -6,7 +6,7 @@
  */
 import http from "node:http";
 import cron from "node-cron";
-import { env } from "./lib/env.js";
+import { env, mlConfigured } from "./lib/env.js";
 import { log } from "./lib/logger.js";
 import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
 import { setPrice } from "./lib/pricing.js";
@@ -27,6 +27,14 @@ cron.schedule("30 6 * * *", () => runJobSafe("returns"), { timezone: tz });
 // TODO(Fase 5): "0 8 * * *" → resumo diário por Telegram/e-mail (vendas por item + estoque crítico)
 
 log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | returns 06:30 | ads 07:00 | pricing :15");
+
+// Canal Mercado Livre — só quando as ML_* existem (produção não tem: nenhum cron novo é criado).
+if (mlConfigured()) {
+  cron.schedule("20 * * * *", () => runJobSafe("ml_orders"), { timezone: tz });
+  cron.schedule("50 */6 * * *", () => runJobSafe("ml_stock"), { timezone: tz });
+  cron.schedule("10 5 * * *", () => runJobSafe("ml_items"), { timezone: tz });
+  log.info({ tz }, "cron do Mercado Livre agendado: ml_orders :20 | ml_stock 6h | ml_items 05:10");
+}
 
 // ---- Sync inicial ao subir ----
 // Só em produção (Railway: NODE_ENV=production no Dockerfile) ou com RUN_ON_START=true.
