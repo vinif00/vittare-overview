@@ -28,6 +28,8 @@ Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
 | Worker em container (Railway/Fly) com `node-cron`; site na Vercel | Polling de relatórios dura minutos; serverless não serve bem |
 | `raw_payloads` guarda JSON bruto de cada chamada | Reprocessar sem chamar a Amazon de novo |
 | Upserts idempotentes por chave natural; eventos financeiros usam `stableId()` (sha1 determinístico) | A Amazon não fornece id por linha de evento |
+| Lote de compra = (nota, produto), somando linhas de **compra + bonificação**; custo = total pago ÷ quantidade total (0015/0016) | Bonificação é desconto disfarçado: 150 @ 46,99 + 15 grátis = 42,72/un. Ignorá-la superestimava o custo em ~10% |
+| Devolução FBA só devolve o custo quando volta **SELLABLE** (relatório de devoluções, 0013) | Item vendável volta ao estoque; defeituoso/danificado é perda real |
 
 ## Estrutura
 
