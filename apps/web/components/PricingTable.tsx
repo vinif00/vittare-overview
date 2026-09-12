@@ -27,11 +27,11 @@ export function PricingTable({ rows, imageBySku, units30BySku, changes }: {
           <table className="data">
             <thead><tr>
               <th></th><th>SKU</th>
-              <th className="r">Meu preço</th><th className="r">Margem/un.</th>
-              <th>Oferta em destaque</th><th className="r">Total</th><th className="r">Margem no total</th>
+              <th className="r">Meu preço<div className="text-xs font-normal text-faint">margem/un.</div></th>
+              <th className="r">Oferta em destaque<div className="text-xs font-normal text-faint">total · margem no total</div></th>
               <th className="r" title="Preço estimado pela Amazon para ganhar a oferta em destaque">Preço p/ destaque</th>
               <th className="r" title="'Preço competitivo' informado pela Amazon">Preço competitivo</th>
-              <th className="r">Equilíbrio</th><th>Ação</th>
+              <th className="r">Equilíbrio</th><th className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]">Ação</th>
             </tr></thead>
             <tbody>
               {sorted.map((r) => {
@@ -47,18 +47,16 @@ export function PricingTable({ rows, imageBySku, units30BySku, changes }: {
                       <img src={img} alt="" loading="lazy" className="h-9 w-9 rounded object-contain bg-white border border-line" />
                     ) : <div className="h-9 w-9 rounded bg-bg border border-line" />}</td>
                     <td className="font-medium">{r.seller_sku}<div className="text-xs text-faint">{r.asin} · {r.offers_count ?? 0} ofertas</div></td>
-                    <td className="r">{money(r.my_price, true)}{r.my_shipping ? <div className="text-xs text-faint">+ frete {money(r.my_shipping, true)}</div> : null}</td>
-                    <td className={`r ${tone(r.margin_pct_at_my_price)}`}>
-                      {money(r.margin_at_my_price, true)}<div className="text-xs opacity-80">{pct(r.margin_pct_at_my_price)}{r.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}</div>
+                    <td className="r">
+                      {money(r.my_price, true)}{r.my_shipping ? <span className="text-xs text-faint"> + frete {money(r.my_shipping, true)}</span> : null}
+                      <div className={`text-xs ${tone(r.margin_pct_at_my_price)}`}>{money(r.margin_at_my_price, true)} · {pct(r.margin_pct_at_my_price)}{r.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}</div>
                     </td>
-                    <td className={mine ? "text-pos" : ""}>
-                      {r.buybox_exists ? money(r.buybox_price, true) : "—"}<div className="text-xs text-faint">{bbLabel}</div>
-                    </td>
-                    <td className="r">{r.buybox_exists ? money(r.buybox_landed, true) : "—"}
-                      {diff != null && <div className={`text-xs ${diff < 0 ? "text-neg" : "text-pos"}`}>{diff < 0 ? "−" : "+"}{money(Math.abs(diff), true)}</div>}
-                    </td>
-                    <td className={`r ${tone(r.margin_pct_at_buybox)}`}>
-                      {r.buybox_exists ? <>{money(r.margin_at_buybox, true)}<div className="text-xs opacity-80">{pct(r.margin_pct_at_buybox)}</div></> : "—"}
+                    <td className={`r ${mine ? "text-pos" : ""}`}>
+                      {r.buybox_exists ? <>
+                        {money(r.buybox_price, true)}{r.buybox_shipping ? <span className="text-xs"> + {money(r.buybox_shipping, true)} = {money(r.buybox_landed, true)}</span> : null}
+                        {diff != null && <span className={`text-xs ${diff < 0 ? "text-neg" : "text-pos"}`}> ({diff < 0 ? "−" : "+"}{money(Math.abs(diff), true)})</span>}
+                        <div className="text-xs text-faint">{bbLabel} · <span className={tone(r.margin_pct_at_buybox)}>margem {money(r.margin_at_buybox, true)} · {pct(r.margin_pct_at_buybox)}</span></div>
+                      </> : <span className="text-faint">—</span>}
                     </td>
                     <td className={`r ${r.foep_price != null ? tone(r.foep_price > 0 ? (r.margin_at_foep ?? 0) / r.foep_price : null) : "text-muted"}`}>
                       {r.foep_price != null ? <>{money(r.foep_price, true)}<div className="text-xs opacity-80">margem {money(r.margin_at_foep, true)}</div></> : <span className="text-xs text-faint">{r.foep_status === "NO_COMPETING_OFFER" ? "sem concorrente" : "—"}</span>}
@@ -67,7 +65,7 @@ export function PricingTable({ rows, imageBySku, units30BySku, changes }: {
                       {r.competitive_price != null ? <>{money(r.competitive_price, true)}<div className="text-xs opacity-80">margem {money(r.margin_at_competitive, true)}</div></> : <span className="text-xs text-faint">{r.was_price != null ? `anterior ${money(r.was_price, true)}` : "—"}</span>}
                     </td>
                     <td className="r text-muted" title="preço em que a margem fica zero">{money(r.breakeven_price, true)}</td>
-                    <td>
+                    <td className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]">
                       {mine && r.foep_price != null && r.my_price != null && r.foep_price > r.my_price + 0.5 ? (
                         <form action={setSkuPrice} className="flex items-center gap-1" title="Você já tem a oferta em destaque; a Amazon estima que dá para subir até este preço">
                           <input type="hidden" name="seller_sku" value={r.seller_sku} />
