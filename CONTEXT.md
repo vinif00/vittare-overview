@@ -34,6 +34,7 @@ Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
 | Migrations do ML são **aditivas** e o código do ML fica atrás de `mlConfigured()` / `NEXT_PUBLIC_ML_ENABLED` | Testar em dev sem alterar nada do que já roda no Railway/Vercel |
 | Refresh token do ML vive em `ml_credentials` (não no `.env`) com mutex + lock otimista | O ML invalida o refresh token a cada uso e devolve um novo |
 | Taxa do ML: real do faturamento quando o período fechou, senão `sale_fee` + frete do vendedor | Mesmo padrão da Amazon (`fees_estimated`), invertido no tempo: aqui a estimativa é boa desde o dia 1 |
+| Frete pago pelo comprador no ML **é receita** (0020) | O ML repassa esse valor ao vendedor e depois cobra o frete cheio (CXDE). Ignorá-lo tornava negativo todo pedido para longe — ex.: 01/09, mesmo SKU, RJ com margem +29,33 e PI com −43,66 |
 
 ## Estrutura
 
