@@ -22,7 +22,7 @@ const schema = z.object({
   TZ: z.string().default("America/Sao_Paulo"),
   BACKFILL_DAYS: z.coerce.number().int().positive().default(90),
   SYNC_SECRET: z.string().min(8),
-  WORKER_PORT: z.coerce.number().int().default(8080),
+  WORKER_PORT: z.coerce.number().int().default(Number(process.env.PORT) || 8080),   // Railway/Fly injetam PORT
 
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),
