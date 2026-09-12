@@ -1,11 +1,13 @@
 import type { SkuPricing } from "@amz/db";
 import { money, pct, ago } from "@/lib/format";
+import type { PriceChange } from "@/lib/queries";
 import { setSkuPrice } from "@/app/(app)/produtos/actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 const tone = (v: number | null | undefined) => (v == null ? "text-muted" : v < 0 ? "text-neg" : v < 0.08 ? "text-warn" : "text-pos");
 
-export function PricingTable({ rows, imageBySku, units30BySku }: {
-  rows: SkuPricing[]; imageBySku: Map<string, string | null>; units30BySku: Map<string, number>;
+export function PricingTable({ rows, imageBySku, units30BySku, changes }: {
+  rows: SkuPricing[]; imageBySku: Map<string, string | null>; units30BySku: Map<string, number>; changes?: Map<string, PriceChange>;
 }) {
   const hasData = rows.some((r) => r.fetched_at);
   const sorted = [...rows].sort((a, b) => (units30BySku.get(b.seller_sku) ?? 0) - (units30BySku.get(a.seller_sku) ?? 0));
@@ -71,17 +73,21 @@ export function PricingTable({ rows, imageBySku, units30BySku }: {
                           <input type="hidden" name="seller_sku" value={r.seller_sku} />
                           <input type="hidden" name="reason" value="subir até o preço p/ destaque" />
                           <input name="price" defaultValue={r.foep_price.toFixed(2).replace(".", ",")} className="w-24 rounded-md border border-line px-2 py-1 text-right text-sm" inputMode="decimal" />
-                          <button disabled={!workerConfigured} className="rounded-md px-3 py-1 text-sm border border-pos text-pos disabled:opacity-40">Subir</button>
+                          <SubmitButton disabled={!workerConfigured} pendingText="Enviando…" doneText="enviado" className="rounded-md px-3 py-1 text-sm border border-pos text-pos">Subir</SubmitButton>
                         </form>
                       ) : mine ? <span className="text-xs text-pos">você tem a oferta em destaque</span> : r.match_price != null ? (
                         <form action={setSkuPrice} className="flex items-center gap-1">
                           <input type="hidden" name="seller_sku" value={r.seller_sku} />
                           <input type="hidden" name="reason" value="igualar oferta em destaque" />
                           <input name="price" defaultValue={r.match_price.toFixed(2).replace(".", ",")} className="w-24 rounded-md border border-line px-2 py-1 text-right text-sm" inputMode="decimal" />
-                          <button disabled={!workerConfigured} title={workerConfigured ? "Envia o novo preço para a Amazon" : "WORKER_URL não configurado"}
-                            className={`rounded-md px-3 py-1 text-sm ${(r.margin_at_buybox ?? 0) < 0 ? "border border-neg text-neg" : "bg-ink text-bg"} disabled:opacity-40`}>Igualar</button>
+                          <SubmitButton disabled={!workerConfigured} title={workerConfigured ? "Envia o novo preço para a Amazon" : "WORKER_URL não configurado"} pendingText="Enviando…" doneText="enviado"
+                            className={`rounded-md px-3 py-1 text-sm ${(r.margin_at_buybox ?? 0) < 0 ? "border border-neg text-neg" : "bg-ink text-bg"}`}>Igualar</SubmitButton>
                         </form>
                       ) : <span className="text-xs text-muted">—</span>}
+                      {(() => { const c = changes?.get(r.seller_sku); if (!c) return null;
+                        const cls = c.status === "accepted" ? "text-pos" : c.status === "error" ? "text-neg" : "text-muted";
+                        const label = c.status === "accepted" ? "aceito pela Amazon" : c.status === "error" ? `erro: ${(c.error ?? "").slice(0, 60)}` : "enviado, aguardando";
+                        return <div className={`text-xs mt-1 ${cls}`} title={c.error ?? ""}>{money(c.old_price, true)} → {money(c.new_price, true)} · {label} · {ago(c.requested_at)}</div>; })()}
                     </td>
                   </tr>
                 );

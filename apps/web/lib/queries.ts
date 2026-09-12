@@ -70,3 +70,13 @@ export async function getSkuPricing(): Promise<SkuPricing[]> {
   const { data } = await sb.from("v_sku_pricing").select("*");
   return (data ?? []) as SkuPricing[];
 }
+
+export interface PriceChange { id: number; seller_sku: string; old_price: number | null; new_price: number; status: string; error: string | null; requested_at: string; applied_at: string | null }
+/** Última alteração de preço por SKU (auditoria do botão Igualar/Subir). */
+export async function getLastPriceChanges(): Promise<Map<string, PriceChange>> {
+  const sb = await createClient();
+  const { data } = await sb.from("price_changes").select("id, seller_sku, old_price, new_price, status, error, requested_at, applied_at").order("requested_at", { ascending: false }).limit(300);
+  const m = new Map<string, PriceChange>();
+  for (const r of (data ?? []) as PriceChange[]) if (!m.has(r.seller_sku)) m.set(r.seller_sku, r);
+  return m;
+}

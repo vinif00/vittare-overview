@@ -1,4 +1,5 @@
 import { signIn } from "./actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { error, next } = await searchParams;
@@ -19,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <input name="password" type="password" required autoComplete="current-password" className="mt-1 w-full rounded-md border border-line px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/40" />
         </label>
         {error && <p className="text-sm text-neg">{error}</p>}
-        <button type="submit" className="w-full rounded-md bg-ink text-bg py-2 font-medium hover:bg-ink/90 focus:outline-none focus:ring-2 focus:ring-accent/40">Entrar</button>
+        <SubmitButton pendingText="Entrando…" doneText="ok" className="w-full justify-center rounded-md bg-ink text-bg py-2 font-medium focus:outline-none focus:ring-2 focus:ring-accent/40">Entrar</SubmitButton>
         <p className="text-xs text-faint">Cadastro fechado: usuários são criados manualmente no Supabase.</p>
       </form>
     </main>

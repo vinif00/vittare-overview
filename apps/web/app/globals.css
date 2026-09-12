@@ -100,3 +100,9 @@ table.data th.r, table.data td.r { text-align: right; font-variant-numeric: tabu
 table.data tbody tr:hover { background: var(--hover); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Botões e links clicáveis: o reset do Tailwind v4 deixa cursor padrão */
+button:not(:disabled), [role="button"], a[href], select, label[for], input[type="submit"] { cursor: pointer; }
+button:not(:disabled):hover { filter: brightness(0.94); }
+:root[data-theme="dark"] button:not(:disabled):hover { filter: brightness(1.15); }
+button, a { transition: filter 120ms ease, background-color 120ms ease, color 120ms ease, transform 80ms ease; }

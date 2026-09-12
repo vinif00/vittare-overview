@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { saveSettings, syncNow, linkSku } from "./actions";
 import { ago } from "@/lib/format";
 import { suggestProduct } from "@/lib/match";
+import { SubmitButton } from "@/components/SubmitButton";
 
 const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
@@ -27,7 +28,7 @@ export default async function SettingsPage() {
             <option value="all">Tudo</option><option value="orders">Pedidos</option><option value="finances">Finanças</option>
             <option value="inventory">Estoque</option><option value="traffic">Tráfego</option><option value="listings">Listagens</option><option value="fee_estimates">Taxas estimadas</option>
           </select>
-          <button className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</button>
+          <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
         </form>
         <div className="overflow-x-auto">
           <table className="data">
@@ -64,7 +65,7 @@ export default async function SettingsPage() {
             <input name="coverage_target_days" type="number" defaultValue={settings?.coverage_target_days ?? 45} className={input} /></label>
           <label className="text-sm"><span className="text-muted">Alerta de estoque (dias)</span>
             <input name="stock_alert_days" type="number" defaultValue={settings?.stock_alert_days ?? 14} className={input} /></label>
-          <button className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium col-span-2 md:col-span-1">Salvar</button>
+          <SubmitButton pendingText="Salvando…" doneText="salvo" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium col-span-2 md:col-span-1 justify-center">Salvar</SubmitButton>
         </form>
       </section>
 
@@ -91,7 +92,7 @@ export default async function SettingsPage() {
                     {(products ?? []).map((p) => <option key={p.product_id} value={p.product_id}>{p.name ?? p.ean}</option>)}
                   </select>
                   <input name="units_per_sku" defaultValue={String(s.units_per_sku ?? 1)} title="Unidades do produto interno por unidade vendida (kit/fardo)" className="rounded-md border border-line px-2 py-1" inputMode="decimal" />
-                  <button className="rounded-md border border-line px-3 py-1">Vincular</button>
+                  <SubmitButton pendingText="Vinculando…" doneText="vinculado" className="rounded-md border border-line px-3 py-1">Vincular</SubmitButton>
                 </form>
               );
             })}
@@ -122,7 +123,7 @@ export default async function SettingsPage() {
                         {(products ?? []).map((p) => <option key={p.product_id} value={p.product_id}>{p.name ?? p.ean}</option>)}
                       </select>
                       <input name="units_per_sku" defaultValue={String(s.units_per_sku ?? 1)} className={`rounded-md border px-2 py-1 w-20 text-right ${Number(s.units_per_sku) !== 1 ? "border-accent" : "border-line"}`} inputMode="decimal" />
-                      <button className="rounded-md border border-line px-3 py-1">Salvar</button>
+                      <SubmitButton pendingText="Salvando…" doneText="salvo" className="rounded-md border border-line px-3 py-1">Salvar</SubmitButton>
                     </form>
                   </td>
                 </tr>

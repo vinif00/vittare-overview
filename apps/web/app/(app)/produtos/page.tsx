@@ -1,4 +1,4 @@
-import { getProductSummary, getSkuMap, getSkuPricing } from "@/lib/queries";
+import { getProductSummary, getSkuMap, getSkuPricing, getLastPriceChanges } from "@/lib/queries";
 import { PricingTable } from "@/components/PricingTable";
 import { Empty } from "@/components/Empty";
 import { money, n, pct } from "@/lib/format";
@@ -6,7 +6,7 @@ import { money, n, pct } from "@/lib/format";
 const levelClass: Record<string, string> = { critical: "bg-neg-soft text-neg", warning: "bg-warn-soft text-warn", ok: "bg-pos-soft text-pos", no_sales: "bg-bg text-muted" };
 
 export default async function ProductsPage() {
-  const [rows, skus, pricing] = await Promise.all([getProductSummary(), getSkuMap(), getSkuPricing()]);
+  const [rows, skus, pricing, changes] = await Promise.all([getProductSummary(), getSkuMap(), getSkuPricing(), getLastPriceChanges()]);
   const imageBySku = new Map(skus.map((s) => [s.seller_sku, s.image_url]));
   const missing = rows.filter((r) => r.avg_unit_cost == null);
   return (
@@ -51,7 +51,7 @@ export default async function ProductsPage() {
         </section>
       )}
 
-      <PricingTable rows={pricing} imageBySku={imageBySku} units30BySku={new Map(rows.map((r) => [r.seller_sku, r.units30]))} />
+      <PricingTable rows={pricing} imageBySku={imageBySku} units30BySku={new Map(rows.map((r) => [r.seller_sku, r.units30]))} changes={changes} />
     </div>
   );
 }
