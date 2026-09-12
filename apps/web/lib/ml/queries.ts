@@ -5,6 +5,7 @@ import { daysAgoISO } from "@/lib/format";
 import type {
   MlDailyPnl, MlDailyUnits, MlStockCoverage, MlProductSummary30d,
   MlItemConversion, MlOrder, MlItem, MlSettings, MlBillingSummaryRow,
+  MlAdsDaily, MlAdsItem30d, MlAdsCampaign,
 } from "./types";
 
 // O PostgREST corta em 1000 linhas por resposta (padrão do Supabase). As consultas que podem passar
@@ -90,6 +91,24 @@ export async function getMlBillingSummary(days = 90): Promise<MlBillingSummaryRo
     map.set(key, cur);
   }
   return [...map.values()].sort((a, b) => a.total - b.total);
+}
+
+export async function getMlAdsDaily(days: number): Promise<MlAdsDaily[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("v_ml_ads_daily").select("*").gte("date", daysAgoISO(days)).order("date");
+  return (data ?? []) as MlAdsDaily[];
+}
+
+export async function getMlAdsByItem(): Promise<MlAdsItem30d[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("v_ml_ads_item_30d").select("*").order("ads_cost30", { ascending: false });
+  return (data ?? []) as MlAdsItem30d[];
+}
+
+export async function getMlAdsCampaigns(): Promise<MlAdsCampaign[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("ml_ads_campaigns").select("*").order("name");
+  return (data ?? []) as MlAdsCampaign[];
 }
 
 export async function getMlLastSyncAt(): Promise<string | null> {

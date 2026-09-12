@@ -11,6 +11,7 @@ const items = [
   { href: "/ml/vendas-diarias", label: "Vendas por dia" },
   { href: "/ml/estoque", label: "Estoque" },
   { href: "/ml/conversao", label: "Conversão" },
+  { href: "/ml/publicidade", label: "Publicidade" },
   { href: "/ml/pedidos", label: "Pedidos" },
   { href: "/ml/configuracoes", label: "Configurações" },
 ];

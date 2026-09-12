@@ -33,6 +33,7 @@ Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
 | Mercado Livre é um **canal apartado**: tabelas `ml_*`, views `v_ml_*`, telas `/ml`, jobs `ml_*`. Só o custo das notas é compartilhado | Pedido do dono: "como se fossem dois sites diferentes". Evita view unificada e mistura de métricas incompatíveis (sessão vs. visita única) |
 | Migrations do ML são **aditivas** e o código do ML fica atrás de `mlConfigured()` / `NEXT_PUBLIC_ML_ENABLED` | Testar em dev sem alterar nada do que já roda no Railway/Vercel |
 | Refresh token do ML vive em `ml_credentials` (não no `.env`) com mutex + lock otimista | O ML invalida o refresh token a cada uso e devolve um novo |
+| Publicidade do ML vem da **API do Mercado Ads** (0023), com o faturamento (PADS) como conferência mensal | A cobrança do faturamento entra um dia depois do gasto e não diz em qual anúncio foi. Mesmo padrão da Amazon |
 | Taxa do ML: real do faturamento quando o período fechou, senão `sale_fee` + frete do vendedor | Mesmo padrão da Amazon (`fees_estimated`), invertido no tempo: aqui a estimativa é boa desde o dia 1 |
 | Frete pago pelo comprador no ML **é receita**, mas **não entra na base do imposto** (0020) | O ML repassa esse valor ao vendedor e depois cobra o frete cheio (CXDE) — é dinheiro de passagem. Ignorá-lo na receita tornava negativo todo pedido para longe (01/09: mesmo SKU, RJ +29,33 e PI −43,66). Tributá-lo é decisão em aberto: o dono optou por não tributar até confirmar com o contador. Na Amazon `v_order_item_margin` tributa o frete, mas lá ele é sempre zerado por desconto (frete grátis FBA) |
 
@@ -227,6 +228,11 @@ Ajustes feitos na sessão 2 por causa disso:
 - **2026-09-12** — Sessão 2 (cont.): migrations 0005–0013 (cache de margem/custo, SEM GTIN, kits, pending, frete grátis, imagens,
   preços/Buy Box, devoluções); Ads API; dark mode; SubmitButton; tabela de preços com Igualar/Subir (Listings API); git iniciado,
   build de produção OK, roteiro de deploy (Railway + Vercel) em "Próximos passos". Worker local em `npm run dev:worker` sem sync na largada.
+- **2026-09-12** — Sessão 3 (cont.): Mercado Ads integrado (0023). A conta já tinha acesso com o mesmo token
+  (advertiser 993237); o caminho é `/advertising/{site}/advertisers/{adv}/product_ads/{campaigns,ads}/search` com
+  header `Api-Version: 2` — sem o header responde 404, e a doc pública bloqueia leitura automática (403).
+  Achado: R$ 271,46 de ads em 30 dias contra R$ 114,70 de margem bruta dos anúncios patrocinados → o canal fica
+  negativo por causa da publicidade. Tela `/ml/publicidade` e colunas Ads/ACOS/margem−ads em `/ml/anuncios`.
 - **2026-09-12** — Sessão 3 (Claude Code): canal **Mercado Livre** completo na branch `feat/mercado-livre`.
   Decisão do dono: **canais totalmente separados** (nada de view unificada nem de somar visitas/vendas), compartilhando
   só o custo das notas fiscais; e tudo testável em dev sem tocar em produção. Entregue: `docs/PLANO_MERCADO_LIVRE.md`,

@@ -19,6 +19,10 @@ export interface MlDailyPnl {
   net_margin_pct: number | null;
   has_estimates: boolean;
   has_missing_cost: boolean;
+  ads_from_api?: boolean;
+  ads_clicks?: number;
+  ads_revenue?: number;
+  tacos?: number | null;
 }
 
 export interface MlDailyUnits {
@@ -78,6 +82,50 @@ export interface MlProductSummary30d {
   days_left: number | null;
   stock_level: MlStockCoverage["level"] | null;
   suggested_purchase: number | null;
+  ads_cost30: number;
+  acos30: number | null;
+  roas30: number | null;
+  clicks30: number | null;
+  ads_units30: number;
+  margin_after_ads30: number;
+}
+
+export interface MlAdsDaily {
+  tenant_id: string;
+  date: string;
+  ads_cost: number;
+  clicks: number;
+  prints: number;
+  ads_revenue: number;
+  ads_units: number;
+  organic_units: number;
+}
+
+export interface MlAdsItem30d {
+  tenant_id: string;
+  item_id: string;
+  campaign_id: string | null;
+  ads_cost30: number;
+  clicks30: number;
+  prints30: number;
+  ads_revenue30: number;
+  ads_units30: number;
+  organic_units30: number;
+  acos30: number | null;
+  roas30: number | null;
+  cpc30: number | null;
+}
+
+export interface MlAdsCampaign {
+  tenant_id: string;
+  campaign_id: string;
+  name: string | null;
+  status: string | null;
+  strategy: string | null;
+  acos_target: number | null;
+  roas_target: number | null;
+  budget: number | null;
+  daily_budget: number | null;
 }
 
 export interface MlItemConversion {

@@ -32,6 +32,7 @@ export default async function MlSettingsPage() {
             <option value="ml_items">Anúncios</option>
             <option value="ml_stock">Estoque Full</option>
             <option value="ml_visits">Visitas</option>
+            <option value="ml_ads">Publicidade</option>
             <option value="ml_billing">Faturamento</option>
           </select>
           <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
