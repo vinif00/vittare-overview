@@ -14,6 +14,7 @@ export interface MlDailyPnl {
   other_charges: number;
   ads_spend: number;
   storage_fees: number;
+  shipping_other?: number;   // envio cobrado fora do pedido (CFCBE), migration 0019
   net_margin: number;
   net_margin_pct: number | null;
   has_estimates: boolean;

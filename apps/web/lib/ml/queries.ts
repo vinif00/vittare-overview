@@ -7,6 +7,20 @@ import type {
   MlItemConversion, MlOrder, MlItem, MlSettings, MlBillingSummaryRow,
 } from "./types";
 
+// O PostgREST corta em 1000 linhas por resposta (padrão do Supabase). As consultas que podem passar
+// disso — visitas por dia, unidades por dia, faturamento — precisam paginar, senão truncam em silêncio.
+const PAGE = 1000;
+type Ranged<T> = { range: (from: number, to: number) => PromiseLike<{ data: T[] | null }> };
+async function fetchAll<T>(build: () => Ranged<T>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data } = await build().range(from, from + PAGE - 1);
+    const rows = data ?? [];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
 export async function getMlDailyPnl(days: number): Promise<MlDailyPnl[]> {
   const sb = await createClient();
   const { data } = await sb.from("v_ml_daily_pnl").select("*").gte("date", daysAgoISO(days)).order("date");
@@ -15,8 +29,7 @@ export async function getMlDailyPnl(days: number): Promise<MlDailyPnl[]> {
 
 export async function getMlDailyUnits(days: number): Promise<MlDailyUnits[]> {
   const sb = await createClient();
-  const { data } = await sb.from("v_ml_daily_units").select("*").gte("date", daysAgoISO(days)).order("date");
-  return (data ?? []) as MlDailyUnits[];
+  return fetchAll<MlDailyUnits>(() => sb.from("v_ml_daily_units").select("*").gte("date", daysAgoISO(days)).order("date"));
 }
 
 export async function getMlStockCoverage(): Promise<MlStockCoverage[]> {
@@ -33,8 +46,7 @@ export async function getMlProductSummary(): Promise<MlProductSummary30d[]> {
 
 export async function getMlConversion(days: number): Promise<MlItemConversion[]> {
   const sb = await createClient();
-  const { data } = await sb.from("v_ml_item_conversion").select("*").gte("date", daysAgoISO(days)).order("date");
-  return (data ?? []) as MlItemConversion[];
+  return fetchAll<MlItemConversion>(() => sb.from("v_ml_item_conversion").select("*").gte("date", daysAgoISO(days)).order("date"));
 }
 
 export async function getMlOrders(limit = 100): Promise<MlOrder[]> {
@@ -65,12 +77,11 @@ export async function getProductsForLink() {
 /** Cobranças do faturamento agrupadas por tipo, para a tela de configurações/auditoria. */
 export async function getMlBillingSummary(days = 90): Promise<MlBillingSummaryRow[]> {
   const sb = await createClient();
-  const { data } = await sb
-    .from("ml_billing_charges")
-    .select("charge_type, detail, amount")
-    .gte("charged_at", daysAgoISO(days));
+  const data = await fetchAll<{ charge_type: string | null; detail: string | null; amount: number }>(
+    () => sb.from("ml_billing_charges").select("charge_type, detail, amount")
+            .gte("charged_at", daysAgoISO(days)).order("charge_type"));
   const map = new Map<string, MlBillingSummaryRow>();
-  for (const r of (data ?? []) as { charge_type: string | null; detail: string | null; amount: number }[]) {
+  for (const r of data) {
     const key = r.charge_type ?? "—";
     const cur = map.get(key) ?? { charge_type: key, detail: r.detail, total: 0, lines: 0 };
     cur.total += Number(r.amount ?? 0);
