@@ -12,6 +12,7 @@ import { syncMlOrders } from "./mlOrders.js";
 import { syncMlStock } from "./mlStock.js";
 import { syncMlBilling } from "./mlBilling.js";
 import { syncMlVisits } from "./mlVisits.js";
+import { syncMlAds } from "./mlAds.js";
 import { mlConfigured } from "../lib/env.js";
 
 export const JOBS = {
@@ -30,12 +31,13 @@ export const JOBS = {
   ml_stock: syncMlStock,
   ml_billing: syncMlBilling,
   ml_visits: syncMlVisits,
+  ml_ads: syncMlAds,
 } as const;
 export type JobName = keyof typeof JOBS;
 
 /** Ordem recomendada para um sync completo (listings primeiro para o mapa SKU existir). */
 const AMAZON_SYNC_ORDER: JobName[] = ["listings", "orders", "finances", "fee_estimates", "inventory", "returns", "traffic", "ads", "pricing"];
-const ML_SYNC_ORDER: JobName[] = ["ml_items", "ml_orders", "ml_stock", "ml_billing", "ml_visits"];
+const ML_SYNC_ORDER: JobName[] = ["ml_items", "ml_orders", "ml_stock", "ml_billing", "ml_visits", "ml_ads"];
 export const FULL_SYNC_ORDER: JobName[] = mlConfigured()
   ? [...AMAZON_SYNC_ORDER, ...ML_SYNC_ORDER]
   : AMAZON_SYNC_ORDER;

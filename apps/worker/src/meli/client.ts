@@ -17,6 +17,7 @@ export interface MlRequest {
   path: string;                                                   // ex.: /orders/search
   query?: Record<string, string | number | boolean | undefined>;
   body?: unknown;
+  headers?: Record<string, string>;   // ex.: { "Api-Version": "2" } exigido pela API de Ads
   maxRetries?: number;
 }
 
@@ -60,6 +61,7 @@ export async function mlRequest<T = unknown>(req: MlRequest): Promise<T> {
           accept: "application/json",
           ...(req.body ? { "content-type": "application/json" } : {}),
           "user-agent": "amz-dash/0.1 (canal ML)",
+          ...req.headers,
         },
         body: req.body ? JSON.stringify(req.body) : undefined,
       });
