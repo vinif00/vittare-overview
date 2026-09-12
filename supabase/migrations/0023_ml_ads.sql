@@ -129,7 +129,10 @@ where b.order_id is null and b.charged_at is not null
 group by 1, 2;
 
 -- ---------- P&L diário: publicidade pela API quando existir ----------
-create or replace view v_ml_daily_pnl
+-- drop + create em vez de "create or replace": as colunas novas mudam a ordem, e o Postgres
+-- só aceita replace quando a lista de colunas inicial é idêntica. Nenhuma view depende desta.
+drop view if exists v_ml_daily_pnl;
+create view v_ml_daily_pnl
 with (security_invoker = true) as
 with sales as (
   select
