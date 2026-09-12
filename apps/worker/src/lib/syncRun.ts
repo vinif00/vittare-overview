@@ -48,12 +48,18 @@ export async function runJob<T>(
  * Se a migration ainda não foi aplicada, só loga um aviso.
  */
 const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory", "returns", "ads"]);
+// Canal Mercado Livre: cache próprio (mv_ml_order_item_margin, migration 0018) e função própria.
+// Um canal nunca dispara o refresh do outro.
+const ML_REFRESH_AFTER = new Set(["ml_orders", "ml_billing", "ml_items"]);
+
 export async function refreshDashboard(job: string) {
-  if (!REFRESH_AFTER.has(job)) return;
+  const ml = ML_REFRESH_AFTER.has(job);
+  if (!ml && !REFRESH_AFTER.has(job)) return;
+  const fn = ml ? "refresh_ml_dashboard" : "refresh_dashboard";
   const t = Date.now();
-  const { error } = await db().rpc("refresh_dashboard");
-  if (error) log.warn({ job, err: error.message }, "refresh_dashboard falhou (migration 0005 aplicada?)");
-  else log.info({ job, ms: Date.now() - t }, "dashboard atualizado");
+  const { error } = await db().rpc(fn);
+  if (error) log.warn({ job, fn, err: error.message }, `${fn} falhou (migration aplicada?)`);
+  else log.info({ job, fn, ms: Date.now() - t }, "dashboard atualizado");
 }
 
 async function notifyFailure(job: string, message: string) {
