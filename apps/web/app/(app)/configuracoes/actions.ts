@@ -2,6 +2,24 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
+/**
+ * Pede ao worker para recalcular os caches, sem esperar.
+ *
+ * Antes, estas actions chamavam `refresh_dashboard()` direto pelo PostgREST. Enquanto a função
+ * estourava o statement timeout de 8 s (até a migration 0026) isso parecia instantâneo — mas o
+ * cache nunca atualizava. Com a 0026 a função passou a executar de verdade: reconstruir a fila
+ * FIFO dos dois canais e a matview de margem leva ~1 min, e vincular uma dúzia de SKUs virava
+ * uma dúzia de minutos de espera, com a Vercel matando a server action no meio.
+ *
+ * O worker não tem limite de HTTP e já coalesce vários pedidos seguidos num refresh só.
+ * Se o WORKER_URL não estiver configurado, cai no RPC direto (dev sem worker no ar).
+ */
+async function pedirRefresh(sb: Awaited<ReturnType<typeof createClient>>, canal: "amazon" | "ml" = "amazon") {
+  const url = process.env.WORKER_URL, secret = process.env.SYNC_SECRET;
+  if (!url || !secret || url.includes("PLACEHOLDER")) { await sb.rpc("refresh_dashboard"); return; }
+  await fetch(`${url}/refresh?canal=${canal}`, { method: "POST", headers: { "x-sync-secret": secret } }).catch(() => {});
+}
+
 export async function saveSettings(formData: FormData) {
   const sb = await createClient();
   const cm = String(formData.get("cost_method") ?? "stock");
@@ -15,7 +33,7 @@ export async function saveSettings(formData: FormData) {
   };
   // RLS restringe ao tenant do usuário; sem filtro extra necessário
   await sb.from("settings").update(patch).not("tenant_id", "is", null);
-  await sb.rpc("refresh_dashboard"); // recalcula custo/margem materializados (migration 0006)
+  await pedirRefresh(sb); // recalcula custo/margem materializados, em background no worker
   revalidatePath("/");
   revalidatePath("/configuracoes");
 }
@@ -28,7 +46,7 @@ export async function linkSku(formData: FormData) {
   const upsRaw = Number(String(formData.get("units_per_sku") ?? "1").replace(",", "."));
   const units_per_sku = Number.isFinite(upsRaw) && upsRaw > 0 ? upsRaw : 1;
   await sb.from("sku_map").update({ product_id, ean, units_per_sku, updated_at: new Date().toISOString() }).eq("seller_sku", seller_sku);
-  await sb.rpc("refresh_dashboard");
+  await pedirRefresh(sb);
   revalidatePath("/configuracoes");
   revalidatePath("/produtos");
 }

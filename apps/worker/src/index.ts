@@ -11,6 +11,7 @@ import { log } from "./lib/logger.js";
 import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
 import { setPrice } from "./lib/pricing.js";
 import { db } from "./lib/supabase.js";
+import { agendarRefresh } from "./lib/syncRun.js";
 
 const e = env();
 const tz = e.TZ;
@@ -76,6 +77,21 @@ http.createServer(async (req, res) => {
     // responde já e roda em background
     res.writeHead(202, { "content-type": "application/json" }); res.end(JSON.stringify({ started: job }));
     if (job === "all") runFullSync().catch(() => {}); else runJobSafe(job as JobName).catch(() => {});
+    return;
+  }
+  // POST /refresh?canal=amazon|ml  (header: x-sync-secret) — o site pede para recalcular os caches
+  // depois de vincular um SKU ou salvar as regras.
+  //
+  // Por que não deixar o site chamar refresh_dashboard() direto: depois da 0026 a função realmente
+  // executa (antes morria nos 8 s do PostgREST e o cache nunca atualizava), e reconstruir a fila
+  // FIFO dos dois canais + a matview de 11 mil linhas leva ~1 min. Vinculando 12 SKUs, isso era
+  // 12 minutos de espera na tela — e a Vercel mata a server action no meio do caminho.
+  // Aqui responde 202 na hora e refresca em background, onde não existe limite de HTTP.
+  if (req.method === "POST" && url.pathname === "/refresh") {
+    if (req.headers["x-sync-secret"] !== e.SYNC_SECRET) { res.writeHead(401); return void res.end(); }
+    const canal = url.searchParams.get("canal") === "ml" ? "ml_orders" : "orders";
+    res.writeHead(202, { "content-type": "application/json" }); res.end(JSON.stringify({ refreshing: canal }));
+    void agendarRefresh(canal);
     return;
   }
   // POST /price  { sku, price, reason? }  (header: x-sync-secret) — botão "Igualar" / edição de preço no site

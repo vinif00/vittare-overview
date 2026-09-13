@@ -81,6 +81,31 @@ export async function refreshDashboard(job: string) {
   else log.info({ job, ms: Date.now() - t0 }, "dashboard atualizado");
 }
 
+/**
+ * Refresh pedido pelo site (POST /refresh), com coalescência.
+ *
+ * Vincular 12 SKUs em sequência dispararia 12 refreshes completos enfileirados. Aqui, enquanto um
+ * está rodando, os pedidos que chegam viram UM único refresh extra no fim — que é o suficiente,
+ * porque o refresh recalcula tudo de qualquer jeito e só o resultado final importa.
+ */
+const refreshPendente = new Set<string>();
+const refreshRodando = new Set<string>();
+
+export async function agendarRefresh(job: string) {
+  if (refreshRodando.has(job)) { refreshPendente.add(job); return; }
+  refreshRodando.add(job);
+  try {
+    do {
+      refreshPendente.delete(job);
+      await refreshDashboard(job);
+    } while (refreshPendente.has(job));
+  } catch (err) {
+    log.warn({ job, err: err instanceof Error ? err.message : String(err) }, "refresh sob demanda falhou");
+  } finally {
+    refreshRodando.delete(job);
+  }
+}
+
 async function notifyFailure(job: string, message: string) {
   const e = env();
   if (!e.TELEGRAM_BOT_TOKEN || !e.TELEGRAM_CHAT_ID) return;
