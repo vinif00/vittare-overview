@@ -15,6 +15,7 @@ import { syncMlVisits } from "./mlVisits.js";
 import { syncMlAds } from "./mlAds.js";
 import { syncBriefing, syncBriefingSemanal } from "./briefing.js";
 import { syncAlerts } from "./alerts.js";
+import { syncPrune } from "./prune.js";
 import { mlConfigured } from "../lib/env.js";
 
 export const JOBS = {
@@ -35,6 +36,8 @@ export const JOBS = {
   ml_visits: syncMlVisits,
   ml_ads: syncMlAds,
   alerts: syncAlerts,
+  // Manutenção: poda os payloads brutos para o banco não estourar o limite do plano (0027).
+  prune: syncPrune,
   briefing: syncBriefing,
   briefing_semanal: syncBriefingSemanal,
 } as const;

@@ -24,6 +24,8 @@ cron.schedule("0 6 * * *", () => runJobSafe("traffic"), { timezone: tz });
 cron.schedule("0 7 * * *", () => runJobSafe("ads"), { timezone: tz });
 cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
 cron.schedule("30 6 * * *", () => runJobSafe("returns"), { timezone: tz });
+// Manutenção: poda diária dos payloads brutos (0027). Fora do horário dos syncs pesados.
+cron.schedule("45 4 * * *", () => runJobSafe("prune"), { timezone: tz });
 // Telegram: alertas duros (SQL) e briefing analítico (Claude). Só com o bot configurado.
 if (telegramConfiguredEnv()) {
   cron.schedule("0 7 * * *", () => runJobSafe("briefing"), { timezone: tz });
@@ -33,7 +35,7 @@ if (telegramConfiguredEnv()) {
   log.info({ tz }, "cron do Telegram agendado: briefing 07:00 | alertas 08:30 e 18:30 | análise semanal domingo 09:00");
 }
 
-log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | returns 06:30 | ads 07:00 | pricing :15");
+log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | prune 04:45 | listings+fees 05:00 | traffic 06:00 | returns 06:30 | ads 07:00 | pricing :15");
 
 // Canal Mercado Livre — só quando as ML_* existem (produção não tem: nenhum cron novo é criado).
 if (mlConfigured()) {

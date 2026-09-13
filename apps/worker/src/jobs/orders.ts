@@ -156,8 +156,53 @@ export async function syncOrderItems(amazonOrderId: string) {
       const { error } = await db().from("amazon_order_items").upsert(part, { onConflict: "tenant_id,order_item_id" });
       if (error) throw new Error(`upsert amazon_order_items: ${error.message}`);
     }
+    await seedSkuMap(rows);
   }
   await db().from("amazon_orders").update({ items_synced: true }).eq("tenant_id", tenantId).eq("amazon_order_id", amazonOrderId);
+}
+
+/**
+ * Garante que todo SKU que já vendeu exista em `sku_map`, mesmo sem anúncio ativo.
+ *
+ * Por que: o job `listings` só enxerga anúncios ATIVOS. Quando um anúncio é encerrado, o SKU some
+ * do relatório — mas as vendas dele continuam em `amazon_order_items` para sempre. Esses SKUs
+ * ficavam fora do `sku_map`, e como o custo nasce de sku_map → product_id → lote, a venda entrava
+ * na margem com custo ZERO e não havia tela onde corrigir: Configurações lista o que está em
+ * sku_map. Medido em 13/09/2026, depois do backfill de 1 ano: 6 SKUs nessa situação
+ * (BUBA-*, OU-GUARDABAMBU-VT, HIPBANDFL64-VIT) somando R$ 28,9 mil de receita sem custo.
+ *
+ * `ignoreDuplicates` é o ponto central: é um `on conflict do nothing`, então um SKU que já existe
+ * NÃO é tocado — nada de sobrescrever o product_id vinculado à mão nem o que o listings preencheu.
+ * `status` fica 'sem_anuncio' só para a tela distinguir do que veio do relatório.
+ *
+ * O Set evita uma chamada por pedido no backfill: são ~80 SKUs distintos em 12 mil pedidos.
+ */
+const seededSkus = new Set<string>();
+
+async function seedSkuMap(rows: { seller_sku: string | null; asin: string | null; title: string | null }[]) {
+  const tenantId = env().TENANT_ID;
+  const novos = rows.filter((r) => r.seller_sku && !seededSkus.has(r.seller_sku));
+  if (!novos.length) return;
+  const porSku = new Map<string, { tenant_id: string; seller_sku: string; asin: string | null; title: string | null; status: string; updated_at: string }>();
+  for (const r of novos) {
+    porSku.set(r.seller_sku!, {
+      tenant_id: tenantId,
+      seller_sku: r.seller_sku!,
+      asin: r.asin,
+      title: r.title,
+      status: "sem_anuncio",
+      updated_at: new Date().toISOString(),
+    });
+  }
+  const { error } = await db()
+    .from("sku_map")
+    .upsert([...porSku.values()], { onConflict: "tenant_id,seller_sku", ignoreDuplicates: true });
+  if (error) {
+    // Não derruba o sync de pedidos por causa do cadastro: só avisa.
+    log.warn({ err: error.message, skus: porSku.size }, "orders: seed do sku_map falhou");
+    return;
+  }
+  for (const s of porSku.keys()) seededSkus.add(s);
 }
 
 /**
