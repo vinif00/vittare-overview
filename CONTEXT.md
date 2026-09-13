@@ -227,9 +227,24 @@ são a base de tudo (`v_purchase_lots` → `v_product_stock` → `v_product_unit
 - Já traz os dois casos existentes: Almofada Shiatsu (285 un) e **Fita de Silicone Kelogel**
   (`20X3` vs `20X3CM`, 15 un órfãs contra 520) — este segundo foi achado pela própria heurística.
 
-Não resolvidos e diferentes deste caso: **ANDADOR ARTICULADO - 3 BARRAS** (156 de 352 sem lastro,
-com os 196 comprados todos num cadastro só — ou há duplicado de nome bem diferente, ou vende mais
-do que compra) e **BANQUETA DE HIGIENIZACAO D1** / `BCO-D1-VIT` (20 vendidas, zero lotes).
+### Dois casos que NÃO são duplicidade de cadastro
+
+**ANDADOR ARTICULADO - 3 BARRAS (`ANDHIDROL-VITT`, Hidrolight): faltam notas de compra.**
+Investigado em 13/09 e descartadas as outras hipóteses. 352 vendas, **todas da Amazon** (zero no ML,
+então a fila compartilhada não explica). Não é cadastro duplicado: os únicos outros produtos com
+"andador" são o `Andador 02 barras` da Supermedy (202 un, SKU próprio `AND2B-SPMEDY`, 213 vendas) e
+o `ANDADOR 3X1` da Mobil (10 un, sem SKU) — ambos distintos. Não é estoque anterior ao histórico:
+o saldo começa **positivo** (+61 em out/2025, +78 em nov) e só vira negativo em dez/2025.
+A curva acusa o buraco: lotes em set/2025 (12 un), out (96), nov (48), **depois cinco meses sem
+nenhuma compra** até abr/2026 (40), enquanto saíram 200+ unidades — 106 só em dez/2025.
+→ **Procurar as notas de compra de dez/2025 a mar/2026.** Até aparecerem, as 156 unidades são
+valoradas pelo custo de reposição (R$ 86,99), que é razoável mas usa o preço de hoje para vendas de
+um ano atrás — exatamente o que o FIFO existe para evitar.
+
+**BANQUETA DE HIGIENIZACAO D1 (`BCO-D1-VIT`): 20 vendidas, zero lotes.** Único caso em que o custo
+é realmente **zero** — `v_sale_cost` só cai para zero quando não há NENHUMA nota do produto
+(`total_cost = covered_cost + descobertas × coalesce(avg_unit_cost, 0)`, 0024 L135). Nota nunca
+lançada, ou produto cadastrado com outro nome nas notas.
 
 ### Armadilha do SQL Editor do Supabase (custou tempo em 13/09)
 O editor envolve **múltiplos statements numa transação**, e `VACUUM` não roda em transação. Colar um
