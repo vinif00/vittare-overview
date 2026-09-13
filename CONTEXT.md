@@ -177,6 +177,17 @@ Ajustes feitos na sessão 2 por causa disso:
    no Advanced Tools Center → My Apps, e rodar `npm run ads:auth` (gera ADS_REFRESH_TOKEN e lista ADS_PROFILE_ID).
 5. **Alíquota de imposto** efetiva (`settings.tax_pct`) — pode preencher pela UI.
 
+## Armadilhas de deploy (custaram tempo em 12/09/2026)
+
+- **Vercel Hobby bloqueia commit cujo autor não tem conta GitHub.** Esta pasta estava com
+  `user.email = vinicius.macedo@ifood.com.br`; o certo é `viniciusjmacedofreitas@gmail.com`
+  (já corrigido no `git config` local). A linha `Co-Authored-By:` também pode ser lida como
+  colaborador — evitar nos commits deste repo.
+- **`process.env.NEXT_PUBLIC_*` em componente de cliente é congelado no build.** Mudar a variável
+  na Vercel não tem efeito sem rebuild. Flags devem ser lidas no servidor (layout) e passadas por
+  prop — foi o que se fez com `mlEnabled` no `Nav`. No Railway não há esse problema: o worker lê
+  `process.env` em tempo de execução.
+
 ## Riscos conhecidos / onde a primeira execução pode quebrar
 
 - `finances.ts`: os nomes de `FeeType`/`ChargeType` variam (ex.: `Commission`, `FBAPerUnitFulfillmentFee`, `Principal`, `ShippingCharge`). A view `v_order_item_fees_real` filtra por `ilike`; conferir com dados reais em `raw_payloads` e ajustar os filtros da view.
