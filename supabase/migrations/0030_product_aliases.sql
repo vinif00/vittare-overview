@@ -248,4 +248,23 @@ select add_product_alias(
   'Mesma fita Kelogel 20x3: uma nota veio sem GTIN e sem o "CM" no nome (13/09/2026)'
 );
 
-select refresh_dashboard();
+-- ============================================================
+-- ⚠️ O REFRESH FICA DE FORA, e é obrigatório rodá-lo DEPOIS, numa execução separada:
+--
+--     select refresh_dashboard();
+--
+-- Por quê: o SQL Editor do Supabase roda o arquivo inteiro numa transação só. `refresh_dashboard()`
+-- recalcula `mv_product_unit_cost`, que a partir desta migration depende de `product_aliases`
+-- através de `resolve_product_id()` — e o refresh não enxerga a tabela criada na MESMA transação
+-- ainda não commitada. Resultado: `ERROR: 42P01: relation "product_aliases" does not exist` durante
+-- o inlining, e a transação inteira reverte: a migration parece ter rodado e NADA fica gravado.
+-- (Aconteceu de verdade em 13/09 na primeira tentativa.)
+--
+-- As migrations anteriores podiam terminar com `select refresh_dashboard()` porque nenhuma delas
+-- criava uma TABELA que as views passavam a consultar — só redefiniam views sobre tabelas que já
+-- existiam. Esta é a primeira em que a ordem importa.
+--
+-- Depois do refresh, conferir:
+--     select * from v_product_alias_candidatos;                        -- deve voltar vazio
+--     select * from v_product_link_health where situacao <> 'ok';      -- sem Shiatsu e sem Kelogel
+-- ============================================================
