@@ -18,6 +18,14 @@ export function telegramConfigured(): boolean {
   return !!(e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID);
 }
 
+/**
+ * Destinos: `TELEGRAM_CHAT_ID` aceita vários separados por vírgula — conversa privada, grupo, ou
+ * os dois. Id de grupo é negativo (ex.: -1001234567890); o de pessoa é positivo.
+ */
+function destinos(): string[] {
+  return String(env().TELEGRAM_CHAT_ID ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 /** Escapa texto que vai virar conteúdo (não use em trecho que já é HTML montado por nós). */
 export function esc(s: unknown): string {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -47,31 +55,36 @@ export async function enviarTelegram(texto: string, opts: { silencioso?: boolean
   }
   const e = env();
   const partes = fatiar(texto);
-  for (const [i, parte] of partes.entries()) {
-    for (let tentativa = 0; ; tentativa++) {
-      const res = await fetch(`https://api.telegram.org/bot${e.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          chat_id: e.TELEGRAM_CHAT_ID,
-          text: parte,
-          parse_mode: "HTML",
-          disable_web_page_preview: true,
-          disable_notification: opts.silencioso ?? false,
-        }),
-      });
-      if (res.ok) break;
-      const corpo = await res.text();
-      // 429 = flood control; o Telegram devolve quantos segundos esperar
-      if (res.status === 429 && tentativa < 3) {
-        const espera = Number(JSON.parse(corpo)?.parameters?.retry_after ?? 3);
-        await sleep((espera + 1) * 1000);
-        continue;
+  let algumFalhou = false;
+
+  for (const chatId of destinos()) {
+    for (const [i, parte] of partes.entries()) {
+      for (let tentativa = 0; ; tentativa++) {
+        const res = await fetch(`https://api.telegram.org/bot${e.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: parte,
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            disable_notification: opts.silencioso ?? false,
+          }),
+        });
+        if (res.ok) break;
+        const corpo = await res.text();
+        // 429 = flood control; o Telegram devolve quantos segundos esperar
+        if (res.status === 429 && tentativa < 3) {
+          const espera = Number(JSON.parse(corpo)?.parameters?.retry_after ?? 3);
+          await sleep((espera + 1) * 1000);
+          continue;
+        }
+        log.error({ status: res.status, corpo: corpo.slice(0, 300), parte: i, chatId }, "telegram: falha no envio");
+        algumFalhou = true;
+        break;
       }
-      log.error({ status: res.status, corpo: corpo.slice(0, 300), parte: i }, "telegram: falha no envio");
-      return false;
+      if (partes.length > 1) await sleep(400);   // evita flood entre partes
     }
-    if (partes.length > 1) await sleep(400);   // evita flood entre partes
   }
-  return true;
+  return !algumFalhou;
 }
