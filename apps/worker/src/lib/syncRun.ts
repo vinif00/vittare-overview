@@ -52,14 +52,33 @@ const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings"
 // Um canal nunca dispara o refresh do outro.
 const ML_REFRESH_AFTER = new Set(["ml_orders", "ml_billing", "ml_items", "ml_ads"]);
 
+// Um passo por chamada (migration 0026). Antes era uma RPC só com 4 (Amazon) / 2 (ML) refreshes
+// dentro; depois do backfill de 1 ano o conjunto passou a estourar o statement timeout e o site
+// ficava com a foto antiga. Separado, um passo lento não derruba os outros e o log diz qual foi.
+// A ordem importa: mv_sale_cost (custo FIFO por venda) alimenta as duas margens.
+const REFRESH_STEPS = [
+  "refresh_mv_product_unit_cost",
+  "refresh_mv_sale_cost",
+  "refresh_mv_order_item_margin",
+  "refresh_mv_ads_spend_daily",
+];
+const ML_REFRESH_STEPS = ["refresh_mv_sale_cost", "refresh_mv_ml_order_item_margin"];
+
 export async function refreshDashboard(job: string) {
   const ml = ML_REFRESH_AFTER.has(job);
   if (!ml && !REFRESH_AFTER.has(job)) return;
-  const fn = ml ? "refresh_ml_dashboard" : "refresh_dashboard";
-  const t = Date.now();
-  const { error } = await db().rpc(fn);
-  if (error) log.warn({ job, fn, err: error.message }, `${fn} falhou (migration aplicada?)`);
-  else log.info({ job, fn, ms: Date.now() - t }, "dashboard atualizado");
+  const steps = ml ? ML_REFRESH_STEPS : REFRESH_STEPS;
+  const t0 = Date.now();
+  let failed = 0;
+  for (const fn of steps) {
+    const t = Date.now();
+    const { error } = await db().rpc(fn);
+    // Segue para o próximo passo mesmo com erro: um cache velho é melhor que quatro.
+    if (error) { failed++; log.warn({ job, fn, ms: Date.now() - t, err: error.message }, `${fn} falhou (migration 0026 aplicada?)`); }
+    else log.info({ job, fn, ms: Date.now() - t }, "cache atualizado");
+  }
+  if (failed) log.warn({ job, failed, steps: steps.length, ms: Date.now() - t0 }, "dashboard atualizado parcialmente");
+  else log.info({ job, ms: Date.now() - t0 }, "dashboard atualizado");
 }
 
 async function notifyFailure(job: string, message: string) {
