@@ -173,9 +173,47 @@ dias tocados, virando tabela com merge em vez de matview). É reescrita séria e
 mexer num lote antigo muda o custo de tudo que vem depois dele.
 
 ### O que falta aplicar
-~~0026~~, ~~0027 + `VACUUM FULL`~~, ~~0028 + vínculos~~ **feitos em 13/09**.
-Falta só **`0029_cost_compare_do_cache.sql`** → depois revisar `v_cost_compare_monthly`/`_product`,
-que hoje ainda estouram o timeout por lerem `v_sale_cost` ao vivo.
+~~0026~~, ~~0027 + `VACUUM FULL`~~, ~~0028 + vínculos~~, ~~0029~~ — **todas aplicadas em 13/09.**
+
+## Revisão do FIFO com o histórico completo (13/09/2026) — feita
+
+Com a 0029, `v_cost_compare_monthly`/`_product` voltaram a responder (1,2 s). Resultado sobre
+12.482 unidades da Amazon + 836 do ML:
+
+| | FIFO | Reposição | Diferença |
+|---|---|---|---|
+| Amazon | R$ 1.152.119 | R$ 1.153.756 | +R$ 1.636 |
+| ML | R$ 69.063 | R$ 71.313 | +R$ 2.250 |
+| **Total** | **R$ 1.221.183** | **R$ 1.225.069** | **+R$ 3.886** |
+
+**A decisão de usar FIFO está validada, mas pelo motivo certo:** no agregado ele quase não muda nada
+(0,32%) — a simulação de 12/09 previa +R$ 4.379 sobre 5.325 pedidos e deu +R$ 3.886 sobre 12.831,
+ou seja, se sustentou. O valor do FIFO aparece **mês a mês**, onde a diferença oscila de −R$ 1.308
+(dez/2025) a +R$ 2.891 (fev/2026). O total esconde; o mês mostra. Onde mais diverge por produto:
+linha MY BABY (custo subiu de ~R$ 146 para R$ 160 → FIFO cobra menos, +R$ 14,9 mil de margem) e
+SHIAFOOT no sentido inverso (FIFO R$ 89,48 contra reposição R$ 80,00 em 1.021 un → −R$ 9.679).
+
+### ⚠️ 454 unidades sem lastro na Amazon (3,6%) — e a causa não é falta de nota
+
+Duas concentram 360 delas, e **o problema é produto duplicado no cadastro das notas**:
+
+- **ALMOFADA SHIATSU BASIC** — 204 de 309 sem lastro. Está partida em dois `product_id`:
+  `7898944749627` (EAN, 1 lote de 105 un em jul/2026, é o que tem o SKU `ALMOFSHIATSU`) e
+  `FORN:14243761000189:550B` (3 lotes, **285 un**, out/2025→jan/2026, **sem SKU nenhum**). É o mesmo
+  produto: parte das notas veio sem GTIN e a `nfe_product_key()` (0007) caiu para `FORN:cnpj:codigo`.
+  **285 un × R$ 89 = R$ 25.365 — exatamente o valor que este arquivo listava como "Almofada Shiatsu
+  comprada e nunca vinculada a anúncio" em capital parado.** Não é capital parado: é contagem dupla.
+- **ANDADOR ARTICULADO - 3 BARRAS** — 156 de 352 sem lastro, mas aqui os 196 comprados estão todos
+  num `product_id` só. Ou existe outro cadastro duplicado com nome diferente, ou vende mais do que
+  compra de verdade. Não investigado.
+- **BANQUETA DE HIGIENIZACAO D1** (`BCO-D1-VIT`) — 20 vendidas, **zero lotes**, custo R$ 0,00.
+
+**O modelo não tem como unir dois `product_id` hoje.** O vínculo é SKU → um produto, e produto é a
+chave derivada da nota. Resolver exige decidir entre: (a) uma tabela de equivalência
+(`product_aliases`: produto canônico ← produtos equivalentes) consumida por `v_purchase_lots`;
+(b) corrigir o EAN na origem, em `itens_nfe` — que as convenções proíbem escrever; ou (c) aceitar.
+A (a) é a que resolve de verdade e serve para os próximos casos — e `v_product_link_health` já
+sabe achar os candidatos.
 
 ### Armadilha do SQL Editor do Supabase (custou tempo em 13/09)
 O editor envolve **múltiplos statements numa transação**, e `VACUUM` não roda em transação. Colar um
@@ -447,6 +485,10 @@ Ajustes feitos na sessão 2 por causa disso:
      produto por SKU; decidir como tratar.
    - R$ 95.996 em 54 produtos comprados e nunca vinculados a anúncio (Almofada Shiatsu R$ 25.365, Banco de banho
      R$ 11.584, Tapete Baby R$ 10.014, Bento Box R$ 9.804). Vendem em outro canal ou é capital parado?
+     **Parcialmente resolvido em 13/09**: a Almofada Shiatsu (R$ 25.365) NÃO é capital parado — é o mesmo
+     produto duplicado em dois `product_id` por falta de GTIN em parte das notas (ver "Revisão do FIFO").
+     Tapete Baby e Bento Box eram SKUs sem anúncio ativo, vinculados na mesma sessão. Vale reconferir a
+     lista inteira antes de tratar qualquer um deles como capital parado.
    - Produtos vendendo no prejuízo: `coccix-supermedy` (−R$ 199 em 30 un, buy box 73% → faltam R$ 6,65/un),
      `MBA024-VIT` (−R$ 214,99), `MARTELOBUCK-ML` (prejuízo em toda venda), Tipoia Velpeau M no ML (ACOS 103%).
    - `SHIAFOOT-VIT`: 1.344 unidades compradas contra 165 vendidas; taxa de devolução ~10% (4 de 5 devoluções não
