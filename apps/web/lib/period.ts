@@ -70,52 +70,64 @@ export function rotuloDoBalde(inicio: string, g: Grouping): string {
   return `${d}/${m}`;
 }
 
-export interface BaldePnl extends Omit<DailyPnl, "tenant_id" | "date"> {
+export type Balde<T> = T & {
   /** Primeiro dia do balde (YYYY-MM-DD) — serve de chave e de ordenação. */
   date: string;
   rotulo: string;
   /** Quantos dias com movimento o balde reúne; vira o hint da tabela. */
   dias: number;
-}
+};
 
 /**
- * Soma os dias em baldes. Valores monetários e contagens somam; razões são recalculadas.
- * `has_estimates` / `has_missing_cost` propagam com OU: se qualquer dia do balde tem ressalva,
- * o balde inteiro carrega a ressalva — esconder isso seria pior que mostrar demais.
+ * Soma os dias em baldes, genérico para os dois canais (o P&L da Amazon e o do ML têm colunas
+ * diferentes). A regra é a mesma para todo campo, decidida pelo tipo:
+ *   número  → soma
+ *   boolean → OU (se qualquer dia do balde tem ressalva, o balde carrega a ressalva; esconder
+ *             isso seria pior que mostrar demais)
+ *   resto   → ignorado (date e tenant_id não fazem sentido agregados)
+ *
+ * Razões — `net_margin_pct`, `tacos` — também caem na soma, e por isso ficam ERRADAS aqui: quem
+ * corrige é o `finalizar`, que roda depois com o balde já somado. Somar percentuais daria o mesmo
+ * peso a um dia de R$ 50 e a um de R$ 5.000.
  */
-export function agrupar(rows: DailyPnl[], g: Grouping): BaldePnl[] {
-  const baldes = new Map<string, BaldePnl>();
+export function agruparPor<T extends { date: string }>(
+  rows: T[],
+  g: Grouping,
+  finalizar?: (b: Balde<T>) => void,
+): Balde<T>[] {
+  const baldes = new Map<string, Balde<T>>();
   for (const r of rows) {
     const chave = inicioDoBalde(r.date, g);
     let b = baldes.get(chave);
     if (!b) {
-      b = {
-        date: chave, rotulo: rotuloDoBalde(chave, g), dias: 0,
-        orders: 0, units: 0, net_revenue: 0, amazon_fees: 0, acquisition_cost: 0,
-        taxes: 0, refunds: 0, gross_margin: 0, ads_spend: 0, net_margin: 0,
-        net_margin_pct: null, tacos: null, has_estimates: false, has_missing_cost: false,
-      };
+      b = { ...r, date: chave, rotulo: rotuloDoBalde(chave, g), dias: 0 } as Balde<T>;
+      // Zera os numéricos do molde: o primeiro dia entra na soma logo abaixo, como os outros.
+      for (const [k, v] of Object.entries(r)) {
+        if (typeof v === "number") (b as Record<string, unknown>)[k] = 0;
+        else if (typeof v === "boolean") (b as Record<string, unknown>)[k] = false;
+      }
       baldes.set(chave, b);
     }
     b.dias += 1;
-    b.orders += Number(r.orders ?? 0);
-    b.units += Number(r.units ?? 0);
-    b.net_revenue += Number(r.net_revenue ?? 0);
-    b.amazon_fees += Number(r.amazon_fees ?? 0);
-    b.acquisition_cost += Number(r.acquisition_cost ?? 0);
-    b.taxes += Number(r.taxes ?? 0);
-    b.refunds += Number(r.refunds ?? 0);
-    b.gross_margin += Number(r.gross_margin ?? 0);
-    b.ads_spend += Number(r.ads_spend ?? 0);
-    b.net_margin += Number(r.net_margin ?? 0);
-    b.has_estimates ||= !!r.has_estimates;
-    b.has_missing_cost ||= !!r.has_missing_cost;
+    const alvo = b as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(r)) {
+      if (typeof v === "number") alvo[k] = (alvo[k] as number) + v;
+      else if (typeof v === "boolean" && v) alvo[k] = true;
+    }
   }
-  for (const b of baldes.values()) {
+  const saida = [...baldes.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (finalizar) for (const b of saida) finalizar(b);
+  return saida;
+}
+
+export type BaldePnl = Balde<Omit<DailyPnl, "tenant_id">>;
+
+/** Agrupamento do P&L da Amazon, com as razões recalculadas sobre o total do balde. */
+export function agrupar(rows: DailyPnl[], g: Grouping): BaldePnl[] {
+  return agruparPor(rows as unknown as Omit<DailyPnl, "tenant_id">[], g, (b) => {
     b.net_margin_pct = b.net_revenue ? b.net_margin / b.net_revenue : null;
     b.tacos = b.net_revenue ? b.ads_spend / b.net_revenue : null;
-  }
-  return [...baldes.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+  });
 }
 
 /** Constrói a query string preservando o que já está selecionado. */

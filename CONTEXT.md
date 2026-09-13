@@ -227,6 +227,68 @@ são a base de tudo (`v_purchase_lots` → `v_product_stock` → `v_product_unit
 - Já traz os dois casos existentes: Almofada Shiatsu (285 un) e **Fita de Silicone Kelogel**
   (`20X3` vs `20X3CM`, 15 un órfãs contra 520) — este segundo foi achado pela própria heurística.
 
+## Publicidade: a cobrança não é o gasto diário (0031)
+
+Investigando "dias muito negativos" em 13/09 descobriu-se que **os 8 dias mais negativos do ano
+inteiro eram todos dia de cobrança do cartão**. Em 24/04/2026 os itens vendidos somam margem
+POSITIVA de R$ 190 e o dia aparecia com −R$ 2.162.
+
+`v_ads_spend_daily` (0002) fazia `coalesce(a.spend, f.spend)` entre a Ads API e as Finances, e o
+fallback das Finances **não é gasto diário — é a cobrança**, que a Amazon faz quando a conta acumula
+~R$ 2.500 (os valores travados em 2.500,86 / 2.501,67 / 2.502,81 denunciam o limite):
+
+| origem | dias | total | média/dia | período |
+|---|---|---|---|---|
+| `ads_api` | 92 | R$ 18.315 | R$ 199 | 13/06/2026 → hoje |
+| `finances` | **26** | R$ 42.996 | **R$ 1.654** | 21/09/2025 → 08/06/2026 |
+
+Nove meses espremidos em 26 dias; os outros ~250 ficaram com ads = 0 (margem otimista demais).
+
+**O histórico diário desse período não é recuperável**: a Ads API não devolve relatório além de ~95
+dias — é por isso que `ads_daily` começa em 13/06 (`jobs/ads.ts` limita a `min(BACKFILL_DAYS, 90)` e
+o primeiro backfill correu em 11/09/2026). **Daqui para frente não se perde mais nada**: `ads_daily`
+é tabela, o job só faz `upsert` e reprocessa apenas D-14..D-1, então o histórico só acumula.
+
+A **0031** faz duas coisas: rateia cada cobrança pelos dias desde a cobrança anterior (o período que
+ela cobre) e corta o fallback explicitamente no primeiro dia com dado da Ads API. Simulado antes de
+aplicar: 271 dias cobertos, R$ 44.252 distribuídos, de R$ 1,93 a R$ 500/dia (média R$ 163); os 8
+piores dias viram positivos e os dias negativos do período caem de 23 para 11. A `source` marca esses
+dias como `finances_rateado` para o dado nunca se passar por medição.
+
+O corte explícito não é luxo: a Amazon **continua** cobrando ~R$ 2.500 a cada ~10 dias (8 cobranças
+entre 17/06 e 02/09). Hoje elas não entram por acaso, porque há veiculação em todos esses dias — se
+as campanhas forem pausadas e uma cobrança cair num dia sem veiculação, entram R$ 2.500 fantasma.
+
+Conferência que dá confiança: no período com as duas fontes, as cobranças somam R$ 17.580
+(17/06→02/09) contra R$ 18.315 da Ads API (13/06→12/09). Batem.
+
+## Auditoria: o que da sessão 5 valia para o Mercado Livre (13/09)
+
+| item | ML |
+|---|---|
+| 0026 refresh em passos | já cobria (`refresh_mv_ml_order_item_margin`) |
+| 0027 retenção/prune | global |
+| 0028 SKU que vendeu sem anúncio ativo | **não é necessário** — `mlItems.ts` já busca `active`, `paused` **e** `closed`, então anúncio encerrado nunca some |
+| 0029 cost_compare do cache | compartilhado (`v_sale_cost` é dos dois canais) |
+| 0030 product_aliases | herda de graça — a resolução é em `v_purchase_items`, e a fila FIFO é única |
+| `POST /refresh` + coalescência | já cobria (`canal=ml`) |
+| período personalizado + agrupamento | **faltava; feito agora** em `/ml` |
+| 0031 rateio de ads | **não é necessário** — a cobrança de publicidade do ML é diária (entra um dia depois do gasto), medido R$ 2,68/dia de média, sem blocos. O `coalesce(-a.ads_cost, o.ads_spend, 0)` da 0023 está adequado |
+
+**Achados novos no ML, ainda abertos:**
+- `ml_ads_daily` só vai até **14/06/2026** para trás (mesmo limite de API da Amazon). O gasto de ads
+  aparece zerado de set/2025 a mar/2026 — ou não havia campanha, ou o faturamento não capturava.
+  Total do ano: só R$ 1.528, então distorce pouco. A tela avisa quando o período tem dado sem API.
+- **6 `ml_items` sem `product_id`** — o equivalente dos SKUs sem vínculo da Amazon, que renderam
+  R$ 46,6 mil lá. Não medido o impacto aqui; vale rodar o mesmo diagnóstico.
+- **Margem do ML caiu para 2,3% em ago/2026** (R$ 6.123 de receita, R$ 140 de margem), contra 18,6%
+  em out/2025. O canal inteiro rendeu R$ 12.445 no ano sobre R$ 132.827 de receita.
+
+⚠️ **Armadilha de sinal entre canais**: `ads_spend` é **positivo** na Amazon (`v_daily_pnl`) e
+**negativo** no ML (`v_ml_daily_pnl`, `coalesce(-a.ads_cost, …)`). As duas views estão internamente
+corretas — `net_margin` soma no ML e subtrai na Amazon — mas qualquer código que atravesse os dois
+canais precisa saber disso. Foi por isso que o `tacos` do ML é `-ads_spend / net_revenue`.
+
 ### Dois casos que NÃO são duplicidade de cadastro
 
 **ANDADOR ARTICULADO - 3 BARRAS (`ANDHIDROL-VITT`, Hidrolight): faltam notas de compra.**

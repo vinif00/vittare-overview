@@ -1,29 +1,52 @@
-import { getMlDailyPnl } from "@/lib/ml/queries";
+import { getMlDailyPnlRange } from "@/lib/ml/queries";
+import type { MlDailyPnl } from "@/lib/ml/types";
 import { Kpi } from "@/components/Kpi";
 import { Empty } from "@/components/Empty";
-import { PeriodSelect } from "@/components/PeriodSelect";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { MlRevenueChart } from "@/components/MlRevenueChart";
-import { money, n, pct, day } from "@/lib/format";
+import { agruparPor, parsePeriodo } from "@/lib/period";
+import { money, n, pct, dayFull } from "@/lib/format";
 
-export default async function MlOverviewPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const { days: d } = await searchParams;
-  const days = Number(d) || 30;
-  const rows = await getMlDailyPnl(days);
-  const sum = (k: keyof (typeof rows)[number]) => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+type Query = { days?: string; from?: string; to?: string; g?: string };
+
+const CABECALHO = { dia: "Dia", semana: "Semana", mes: "Mês" } as const;
+
+export default async function MlOverviewPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const p = parsePeriodo(await searchParams);
+  const dias = await getMlDailyPnlRange(p.from, p.to);
+  // Mesma regra da Amazon: só as razões precisam ser recalculadas sobre o total do balde.
+  const rows = agruparPor<MlDailyPnl>(dias, p.g, (b) => {
+    b.net_margin_pct = b.net_revenue ? b.net_margin / b.net_revenue : null;
+    b.tacos = b.net_revenue ? -b.ads_spend / b.net_revenue : null;
+  });
+
+  const sum = (k: keyof MlDailyPnl) => dias.reduce((s, r) => s + Number(r[k] ?? 0), 0);
   const revenue = sum("net_revenue"), net = sum("net_margin"), fees = sum("ml_fees");
   const units = sum("units"), orders = sum("orders"), outras = sum("other_charges");
-  const hasEst = rows.some((r) => r.has_estimates), missingCost = rows.some((r) => r.has_missing_cost);
+  const hasEst = dias.some((r) => r.has_estimates), missingCost = dias.some((r) => r.has_missing_cost);
+  // Antes de 14/06/2026 não há dado da API do Mercado Ads; o gasto vem do faturamento.
+  const adsSemApi = dias.some((r) => r.ads_from_api === false && Number(r.ads_spend ?? 0) !== 0);
+
+  const titulo = p.preset ? `últimos ${p.preset} dias` : `${dayFull(p.from)} a ${dayFull(p.to)}`;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Mercado Livre · últimos {days} dias</h1>
-        <PeriodSelect current={days} />
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-xl font-semibold">Mercado Livre · {titulo}</h1>
+          {dias.length > 0 && (
+            <p className="text-xs text-muted mt-0.5">
+              {n(dias.length)} {dias.length === 1 ? "dia" : "dias"}
+              {p.g !== "dia" && ` · ${n(rows.length)} ${p.g === "mes" ? "meses" : "semanas"}`}
+            </p>
+          )}
+        </div>
+        <PeriodPicker p={p} />
       </div>
 
       {rows.length === 0 ? (
-        <Empty title="Nenhuma venda do Mercado Livre sincronizada">
-          Rode <code>npm run sync -- ml_orders</code> (ou espere o cron) para puxar os pedidos.
+        <Empty title="Nenhuma venda do Mercado Livre no período">
+          Escolha outro intervalo acima, ou rode <code>npm run sync -- ml_orders</code> (ou espere o cron) para puxar os pedidos.
         </Empty>
       ) : (
         <>
@@ -38,29 +61,34 @@ export default async function MlOverviewPage({ searchParams }: { searchParams: P
                  hint="publicidade + armazenamento Full" />
           </div>
 
-          {(hasEst || missingCost) && (
+          {(hasEst || missingCost || adsSemApi) && (
             <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">
               {hasEst && "Parte dos dias usa taxas estimadas (sale_fee + frete); o valor real entra quando o período fecha no faturamento. "}
-              {missingCost && "Há anúncios sem custo vinculado — veja Configurações."}
+              {missingCost && "Há anúncios sem custo vinculado — veja Configurações. "}
+              {adsSemApi && "Antes de 14/06/2026 a publicidade vem do faturamento, não da API do Mercado Ads."}
             </p>
           )}
 
           <section className="bg-surface border border-line rounded-lg p-4">
-            <h2 className="text-sm text-muted mb-2">Receita (barras) e margem líquida (linha), por dia</h2>
+            <h2 className="text-sm text-muted mb-2">
+              Receita (barras) e margem líquida (linha), por {p.g === "mes" ? "mês" : p.g}
+            </h2>
             <MlRevenueChart data={rows} />
           </section>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
             <table className="data">
               <thead><tr>
-                <th>Dia</th><th className="r">Pedidos</th><th className="r">Un.</th><th className="r">Receita</th>
+                <th>{CABECALHO[p.g]}</th><th className="r">Pedidos</th><th className="r">Un.</th><th className="r">Receita</th>
                 <th className="r">Taxas ML</th><th className="r">Custo</th><th className="r">Imposto</th>
                 <th className="r">Publicidade</th><th className="r">Armazenagem</th><th className="r">Margem líq.</th><th className="r">%</th>
               </tr></thead>
               <tbody>
                 {[...rows].reverse().map((r) => (
                   <tr key={r.date}>
-                    <td>{day(r.date)}{r.has_estimates && <span title="taxas estimadas" className="ml-1 text-warn">•</span>}</td>
+                    <td title={p.g === "dia" ? undefined : `a partir de ${dayFull(r.date)} · ${r.dias} ${r.dias === 1 ? "dia" : "dias"}`}>
+                      {r.rotulo}{r.has_estimates && <span title="taxas estimadas" className="ml-1 text-warn">•</span>}
+                    </td>
                     <td className="r">{n(r.orders)}</td>
                     <td className="r">{n(r.units)}</td>
                     <td className="r">{money(r.net_revenue, true)}</td>

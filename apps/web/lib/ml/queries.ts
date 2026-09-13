@@ -28,6 +28,14 @@ export async function getMlDailyPnl(days: number): Promise<MlDailyPnl[]> {
   return (data ?? []) as MlDailyPnl[];
 }
 
+/** P&L do ML por intervalo de datas (Visão geral com período personalizado — ver lib/period.ts). */
+export async function getMlDailyPnlRange(from: string, to: string): Promise<MlDailyPnl[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("v_ml_daily_pnl").select("*")
+    .gte("date", from).lte("date", to).order("date").limit(4000);
+  return (data ?? []) as MlDailyPnl[];
+}
+
 export async function getMlDailyUnits(days: number): Promise<MlDailyUnits[]> {
   const sb = await createClient();
   return fetchAll<MlDailyUnits>(() => sb.from("v_ml_daily_units").select("*").gte("date", daysAgoISO(days)).order("date"));
