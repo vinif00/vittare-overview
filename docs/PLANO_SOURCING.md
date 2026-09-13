@@ -490,6 +490,68 @@ marca está certa em ≥90% dos casos, e nada que você já vende aparece como n
 5. **Até onde a IA fala sozinha.** Minha recomendação é a §6.3, que é conservadora de propósito.
 6. **Railway**: plano atual, para dimensionar webhook 24/7 + storage de PDF.
 
+## 12.1 Checklist de pré-requisitos — o que é preciso para implementar
+
+Separado por fase. **Só a coluna "bloqueia" impede começar**; o resto pode ser providenciado
+enquanto o código anda.
+
+### Fase 1 — buscador
+
+| # | O que | Onde | Bloqueia |
+|---|---|---|---|
+| 1 | **Chave da API do Keepa** + plano contratado (tokens/minuto) | `KEEPA_API_KEY` no `.env` local e no Railway | **T0 e T2.** Sem ela não dá nem para testar cobertura |
+| 2 | **Como o worker fala com o JoomPulse.** Se o MCP for remoto: URL do servidor + credencial. Se não for: confirmar e seguir com cache materializado | `JOOMPULSE_MCP_URL` / `JOOMPULSE_MCP_TOKEN`, ou nada | **T3, metade ML.** Ver §4 |
+| 3 | **`ANTHROPIC_API_KEY`** no Railway | Railway | **T4** (normalização de marca). *Já era pendência do bot do Telegram — a mesma chave serve para os dois* |
+| 4 | Categorias e filtros iniciais | `settings`, via tela | Não — os defaults do §11.1 servem para a primeira lista |
+
+### Fase 2 — contato
+
+| # | O que | Onde | Bloqueia |
+|---|---|---|---|
+| 5 | Nada novo de credencial | — | — |
+
+O `web_search` roda **no servidor da Anthropic** e usa a mesma `ANTHROPIC_API_KEY` do item 3. Não
+há chave de Google, nem scraper, nem proxy para contratar.
+
+### Fase 3 — conversa e catálogo
+
+| # | O que | Onde | Observação |
+|---|---|---|---|
+| 6 | **Token permanente** do WhatsApp (de System User, não o token temporário de 24 h do painel) | `WHATSAPP_TOKEN` | O token de teste expira e derruba tudo em produção |
+| 7 | **Phone Number ID** e **WABA ID** | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID` | Ficam no painel do WhatsApp Manager |
+| 8 | **App Secret** do app Meta | `META_APP_SECRET` | Para validar `X-Hub-Signature-256`. Sem isto o webhook é público e injetável (§7) |
+| 9 | **Verify token** do webhook (você inventa uma string) | `WHATSAPP_VERIFY_TOKEN` | Usado só no handshake do `GET` |
+| 10 | **Nome, idioma e variáveis do template** aprovado | `settings` | Você disse que já tem aprovado — preciso do nome exato e da ordem das variáveis |
+| 11 | **Tier do número** (limite de conversas iniciadas/24 h) | consulta no painel | Dimensiona o funil. Ver §6.1 |
+| 12 | **Provedor de e-mail** para envio | `RESEND_API_KEY` ou SMTP | Ver nota abaixo |
+| 13 | **Bucket no Supabase Storage** para catálogos | Supabase | A URL de mídia do Meta **expira** — baixar no webhook ou perder o PDF |
+| 14 | Domínio/remetente verificado (SPF, DKIM) | provedor de e-mail | Sem isso a abordagem cai em spam e o esforço é perdido |
+
+> **Sobre "Gmail":** enviar prospecção pela sua conta pessoal do Gmail tem limite baixo (ordem de
+> centenas/dia, e bem menos para destinatários frios), não dá rastreio de entrega, e queima a
+> reputação do seu domínio se marcarem spam. Para **receber** resposta serve; para **enviar** em
+> fluxo, use um provedor transacional com domínio verificado. Isso é o equivalente, no e-mail, do
+> cuidado com a nota do número no WhatsApp.
+
+### O que não precisa contratar
+
+Vale dizer, porque economiza: **não** precisa de serviço de OCR (o input `document` lê PDF nativo),
+**não** precisa de parser de Excel (`code_execution`), **não** precisa de API de busca do Google
+(`web_search` é server tool), **não** precisa de servidor novo (o worker do Railway já é container
+persistente com HTTP público e cron) e **não** precisa de banco novo.
+
+### Decisões suas que travam desenho, não código
+
+São as do §11, com o grau de urgência:
+
+| Decisão | Quando trava |
+|---|---|
+| Resultado do teste de cobertura do Keepa (T0) | **Antes do T3** — define se a Amazon entra na Fase 1 |
+| MCP remoto ou cache materializado | **Antes do T3** |
+| Volume diário de abordagem | Só na Fase 3 |
+| Até onde a IA fala sozinha (minha recomendação: §6.3) | Só na Fase 3 |
+| Categorias e filtros | Ajustável a qualquer momento |
+
 ## 12. O que eu não faria
 
 - **Não** disparar em massa sem aprovação humana no início. É o erro que custa o número.
