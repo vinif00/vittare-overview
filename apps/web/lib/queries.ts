@@ -10,6 +10,19 @@ export async function getDailyPnl(days: number): Promise<DailyPnl[]> {
   return (data ?? []) as DailyPnl[];
 }
 
+/**
+ * P&L diário por intervalo de datas (Visão geral com período personalizado).
+ * `limit` alto de propósito: um ano são ~365 linhas e o padrão do PostgREST cortaria em silêncio
+ * se um dia o histórico crescer — um gráfico truncado sem aviso é pior que uma consulta lenta.
+ */
+export async function getDailyPnlRange(from: string, to: string): Promise<DailyPnl[]> {
+  const sb = await createClient();
+  const { data } = await sb.from("v_daily_pnl").select("*")
+    .gte("date", from).lte("date", to)
+    .order("date", { ascending: true }).limit(4000);
+  return (data ?? []) as DailyPnl[];
+}
+
 export async function getDailyUnits(days: number): Promise<DailyUnits[]> {
   const sb = await createClient();
   const { data } = await sb.from("v_daily_units").select("*").gte("date", daysAgoISO(days)).order("date");

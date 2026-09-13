@@ -1,27 +1,49 @@
-import { getDailyPnl } from "@/lib/queries";
+import { getDailyPnlRange } from "@/lib/queries";
 import { Kpi } from "@/components/Kpi";
 import { Empty } from "@/components/Empty";
-import { PeriodSelect } from "@/components/PeriodSelect";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { RevenueMarginChart } from "@/components/RevenueMarginChart";
-import { money, n, pct, day } from "@/lib/format";
+import { agrupar, parsePeriodo } from "@/lib/period";
+import { money, n, pct, dayFull } from "@/lib/format";
 
-export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  const { days: d } = await searchParams;
-  const days = Number(d) || 30;
-  const rows = await getDailyPnl(days);
-  const sum = (k: keyof (typeof rows)[number]) => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
-  const revenue = sum("net_revenue"), net = sum("net_margin"), ads = sum("ads_spend"), units = sum("units"), orders = sum("orders");
-  const hasEst = rows.some((r) => r.has_estimates), missingCost = rows.some((r) => r.has_missing_cost);
+type Query = { days?: string; from?: string; to?: string; g?: string };
+
+const CABECALHO = { dia: "Dia", semana: "Semana", mes: "Mês" } as const;
+
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const p = parsePeriodo(await searchParams);
+  const dias = await getDailyPnlRange(p.from, p.to);
+  const rows = agrupar(dias, p.g);
+
+  // Os totais somam os DIAS, não os baldes: dá no mesmo, e não depende do agrupamento escolhido.
+  const sum = (k: keyof (typeof dias)[number]) => dias.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+  const revenue = sum("net_revenue"), net = sum("net_margin"), ads = sum("ads_spend");
+  const units = sum("units"), orders = sum("orders");
+  const hasEst = dias.some((r) => r.has_estimates), missingCost = dias.some((r) => r.has_missing_cost);
+
+  const titulo = p.preset
+    ? `Últimos ${p.preset} dias`
+    : `${dayFull(p.from)} a ${dayFull(p.to)}`;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Últimos {days} dias</h1>
-        <PeriodSelect current={days} />
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-xl font-semibold">{titulo}</h1>
+          {dias.length > 0 && (
+            <p className="text-xs text-muted mt-0.5">
+              {n(dias.length)} {dias.length === 1 ? "dia com venda" : "dias com venda"}
+              {p.g !== "dia" && ` · ${n(rows.length)} ${p.g === "mes" ? "meses" : "semanas"}`}
+            </p>
+          )}
+        </div>
+        <PeriodPicker p={p} />
       </div>
 
       {rows.length === 0 ? (
-        <Empty title="Nenhuma venda sincronizada ainda">Rode o worker (ou clique em "Sincronizar agora" em Configurações) para puxar os pedidos da Amazon.</Empty>
+        <Empty title="Nenhuma venda no período">
+          Escolha outro intervalo acima. Se a conta é nova, rode o worker (ou &quot;Sincronizar agora&quot; em Configurações) para puxar os pedidos da Amazon.
+        </Empty>
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -40,21 +62,25 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           )}
 
           <section className="bg-surface border border-line rounded-lg p-4">
-            <h2 className="text-sm text-muted mb-2">Receita (barras) e margem líquida (linha), por dia</h2>
+            <h2 className="text-sm text-muted mb-2">
+              Receita (barras) e margem líquida (linha), por {p.g === "mes" ? "mês" : p.g}
+            </h2>
             <RevenueMarginChart data={rows} />
           </section>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
             <table className="data">
               <thead><tr>
-                <th>Dia</th><th className="r">Pedidos</th><th className="r">Un.</th><th className="r">Receita</th>
+                <th>{CABECALHO[p.g]}</th><th className="r">Pedidos</th><th className="r">Un.</th><th className="r">Receita</th>
                 <th className="r">Taxas</th><th className="r">Custo</th><th className="r">Imposto</th><th className="r">Reemb.</th>
                 <th className="r">Ads</th><th className="r">Margem líq.</th><th className="r">%</th>
               </tr></thead>
               <tbody>
                 {[...rows].reverse().map((r) => (
                   <tr key={r.date}>
-                    <td>{day(r.date)}{r.has_estimates && <span title="taxas estimadas" className="ml-1 text-warn">•</span>}</td>
+                    <td title={p.g === "dia" ? undefined : `a partir de ${dayFull(r.date)} · ${r.dias} ${r.dias === 1 ? "dia" : "dias"} com venda`}>
+                      {r.rotulo}{r.has_estimates && <span title="taxas estimadas" className="ml-1 text-warn">•</span>}
+                    </td>
                     <td className="r">{n(r.orders)}</td><td className="r">{n(r.units)}</td>
                     <td className="r">{money(r.net_revenue, true)}</td>
                     <td className="r text-muted">{money(r.amazon_fees, true)}</td>
