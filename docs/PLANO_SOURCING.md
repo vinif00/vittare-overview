@@ -121,10 +121,67 @@ Três caminhos, em ordem de preferência:
 **Recomendação:** tentar (1); se não der, (2) — que tem valor próprio: uma categoria que você
 acompanha há seis meses conta uma história que um snapshot não conta.
 
-Keepa é o oposto: **tem API HTTP documentada**, autenticada por chave, cobrada em tokens/minuto, com
-Product Finder, Best Sellers e histórico de preço/BSR/Buy Box. O worker fala com ela direto, no
-mesmo padrão de `spapi/client.ts` (token bucket por operação + retry).
-**A confirmar:** plano/custo e limite de tokens da sua conta Keepa.
+## 4.1 Keepa — o que é, o que custa e o que ele acrescenta
+
+Keepa é o oposto do JoomPulse: **tem API HTTP documentada e autenticada por chave**. O worker fala
+com ela direto, no mesmo padrão de `spapi/client.ts`.
+
+**Cobre a Amazon Brasil — `domain = 12`.** Mas com uma ressalva que muda o desenho: o endpoint
+**Best Sellers não é suportado no Brasil**. (Num rascunho anterior deste plano eu listei Best
+Sellers como fonte; estava errado.) A descoberta no BR tem de sair do **Product Finder**, não de
+lista de mais vendidos.
+
+### Mecânica de tokens — é o mesmo padrão que já existe aqui
+
+Bucket que enche a uma taxa fixa por minuto conforme o plano, 24/7, **usando ou não**; tokens não
+usados expiram em 60 min; toda resposta traz `tokensLeft` e `refillIn`. É exatamente a forma do
+`spRequest({op})` com token bucket por operação — reaproveite a estrutura, não reinvente.
+
+| Operação | Custo |
+|---|---|
+| **Product Finder** (busca por filtros) | 10 tokens + 1 por 100 ASINs retornados |
+| **Product** (detalhe de 1 ASIN) | 1 token, mais os opcionais |
+| **Offers** (`offers=N`, vendedores da oferta) | +6 tokens por página de 10 ofertas; mínimo 5 se nada vier |
+| Opcionais `stock`, `buybox`, `rating`, `stats` | somam ao custo base |
+
+Dimensionamento de um ciclo diário: varrer 1.000 produtos custa ~20 tokens (Finder) + ~1.000
+(detalhe) ≈ **1.020 tokens**. Pedir a lista de vendedores desses 1.000 custa **+5.000 a 6.000**.
+Conclusão de arquitetura: **peça `offers` só para os candidatos que passaram no filtro**, nunca na
+varredura. É a diferença entre caber num plano barato e não caber.
+
+**A confirmar no seu painel:** plano contratado e tokens/minuto. O resto do dimensionamento sai daí.
+
+### O que o Keepa acrescenta sobre a SP-API que você já tem
+
+Esta é a pergunta que importa, porque você já paga (em cota) uma API da Amazon — e boa parte do que
+o Keepa vende, você já tem melhor.
+
+| Dado | Você já tem | Keepa acrescenta |
+|---|---|---|
+| Preço e Buy Box **dos seus ASINs** | `pricing`, de hora em hora (`getItemOffersBatch`, `getCompetitiveSummary`, FOEP) — **dado real** | Nada. **Não gaste token aqui.** |
+| Taxas reais | Finances + `v_sku_fee_profile` — comissão e taxa fixa efetivas | Nada. O seu é melhor: é o que a Amazon cobrou. |
+| Suas vendas, estoque, tráfego | SP-API | Nada |
+| **Produtos que você NÃO vende** | ❌ nada | **Tudo.** É a razão de existir do Keepa aqui |
+| **Histórico** de preço/BSR de concorrentes | ❌ nada | Série temporal longa por ASIN |
+| **Descoberta por filtro** no catálogo inteiro | ❌ nada | Product Finder, com mais de mil filtros (`_gte`/`_lte`, categoria, BSR, preço, avaliações, nº de ofertas, `buyBoxSellerId`…) |
+| Vendas estimadas de terceiros | ❌ nada | Estimativa (**não é transação** — mesma disciplina do §10.2) |
+
+**Regra que sai daí:** o Keepa serve para olhar **para fora**; a SP-API para olhar **para dentro**.
+Todo ASIN que já está em `sku_map` é consultado pela SP-API, não pelo Keepa — economiza token e usa
+dado real. O `srcDiscover.ts` deve filtrar contra `sku_map` **antes** de pedir detalhe ao Keepa.
+
+### O risco específico do Keepa no Brasil
+
+O Keepa nasceu para EUA/Europa. No `amazon.com.br` a cobertura é historicamente **mais rasa**:
+menos ASINs rastreados, histórico mais curto, estimativa de vendas menos calibrada — porque depende
+do volume de usuários observando aquele marketplace. Some-se a isso a ausência de Best Sellers.
+
+**Não dá para saber de antemão se é bom o bastante para o seu nicho.** Então o teste é barato e
+vem primeiro: com a chave em mãos, rodar um Product Finder nas categorias de saúde/ortopedia e
+comparar com o que você **sabe** — seus próprios ASINs, seus concorrentes conhecidos. Se o Keepa não
+enxergar bem o nicho, **a Fase A roda só com JoomPulse** (que é ML e Shopee, e já se provou nas
+consultas do §2), e a Amazon entra por outro caminho. Isso é um gate, não um detalhe: define se
+metade da fonte de descoberta existe.
 
 ## 5. Como encaixa no que existe
 
@@ -320,6 +377,8 @@ reais — o que já é muito.
 | 10 | **LGPD** | Baixa se feito certo | Contato de PJ obtido de fonte pública, finalidade comercial B2B declarada, identificação na primeira mensagem, opt-out honrado, registro da origem (`source_url`) |
 | 11 | **Produto achado que você já vende** | Certa | Cruzar com `sku_map`/`ml_items` e marcar "você já vende" — isso é *bom*: fornecedor melhor para item conhecido é o ganho mais fácil |
 | 12 | **Achar oportunidade que não sabe operar** | Média | `opportunity_score` pondera proximidade do catálogo atual. Cadeira de rodas vale mais que eletrônico, porque você conhece o canal, a logística e o cliente |
+| 13 | **Keepa raso no Brasil** — menos ASINs, histórico curto, sem Best Sellers (`domain 12`) | Média-alta | Testar antes de construir (§4.1). Se falhar, Fase A com JoomPulse só, e Amazon por outro caminho. É gate de fase, não ajuste |
+| 14 | **Queimar token do Keepa no que a SP-API já dá** | Alta se ninguém avisar | `srcDiscover.ts` filtra contra `sku_map` antes de pedir detalhe; `offers` só para candidato aprovado, nunca na varredura (§4.1) |
 
 ## 11. O que preciso decidir com você
 
@@ -327,7 +386,9 @@ reais — o que já é muito.
    que você já vende (Saúde `MLB264586`, ortopedia, mobilidade), `opportunityLevel = high`, ticket
    R$ 80–600 (acima disso o capital de giro por unidade dói), `numSellers` baixo para o GMV, e
    crescimento MoM positivo. Ajustamos vendo a primeira lista.
-2. **Keepa**: qual plano e limite de tokens.
+2. **Keepa**: qual plano e tokens/minuto — e, antes de tudo, **o teste de cobertura do §4.1**:
+   o Keepa enxerga bem o nicho de saúde/ortopedia no `amazon.com.br`? Se não, a descoberta na
+   Amazon muda de caminho e a Fase A começa só com o ML.
 3. **JoomPulse MCP**: é remoto com URL? Decide a §4.
 4. **Volume de abordagem** que você aceita por dia, sabendo o risco do número.
 5. **Até onde a IA fala sozinha.** Minha recomendação é a §6.3, que é conservadora de propósito.
