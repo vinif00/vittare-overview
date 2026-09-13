@@ -346,20 +346,116 @@ margem estimada, ponto de equilíbrio, payback e capital necessário (`unit_cost
 
 ## 9. Fases
 
-Cada fase entrega algo utilizável sozinha. Não construa a 4 antes da 1 dar dinheiro.
+Ordem definida pelo dono em 13/09/2026, e ela segue a dependência real do pipeline: cada fase
+alimenta a seguinte.
 
-| Fase | Entrega | Por que primeiro |
+| Fase | Entrega | O que destrava |
 |---|---|---|
-| **A** | Estágios 1–2 + tela Oportunidades | Valor imediato, risco zero. Você já garimpa melhor. |
-| **B** | Estágio 3–4: marca → fornecedor + contato, **sem enviar nada** | Valida a qualidade do contato antes de qualquer disparo. |
-| **C** | Estágio 6–7 **manual**: você cola o PDF, o sistema lê e calcula | Testa a parte que decide dinheiro sem envolver o Meta. |
-| **D** | Estágio 5 e a tela de Conversas: e-mail primeiro, depois WhatsApp | Só agora o risco de número entra. |
-| **E** | Agente respondendo dentro da janela, com escalonamento | Só depois de ver 20 conversas reais na tela. |
+| **1 · BUSCADOR** | Estágios 1–3: Keepa (Amazon) + JoomPulse (ML) → candidatos **com marca** + tela Oportunidades | Nada existe sem isto. É a fase que gera o fluxo de tudo o que vem depois |
+| **2 · CONTATO** | Estágio 4: marca → fornecedor, com site, e-mail, WhatsApp e CNPJ | Transforma marca em alguém para falar |
+| **3 · CONVERSA + CATÁLOGO** | Estágios 5–7: abordagem, diálogo, leitura de catálogo, margem e sugestão no Telegram | O produto completo |
 
-A ordem inverte a intuição de propósito: o pedido natural é "faz o bot falar com fornecedor", mas
-**a fase C é a que gera lucro** e não depende de aprovação de template, nota de número nem LGPD. Se
-o projeto parar em C, você ganhou um analisador de catálogo que calcula margem com as suas taxas
-reais — o que já é muito.
+> Registro de uma divergência, para quem ler depois: num rascunho anterior eu propus começar pela
+> leitura de catálogo (a antiga "fase C"), argumentando risco menor — não depende de Keepa, Meta nem
+> LGPD. O dono manteve a ordem acima e **está certo**: a análise de catálogo sem o buscador roda
+> vazia, porque hoje chegam poucos catálogos. Quem cria a demanda para as etapas seguintes é o
+> buscador. O argumento antigo era de risco de engenharia, não de valor.
+
+Dentro da Fase 3, a sequência interna continua valendo por segurança: **e-mail antes de WhatsApp**,
+e **a tela de Conversas antes do primeiro disparo** (§7 — sem ela ninguém vê as mensagens).
+
+---
+
+## 9.1 Fase 1 — o buscador, tarefa a tarefa
+
+Objetivo: toda manhã, uma lista de produtos com potencial, **com a marca identificada**, nos dois
+marketplaces, já descontado o que você vende.
+
+### T0 · Teste de cobertura do Keepa (antes de qualquer código)
+
+Script avulso, não job. Com a chave, rodar um Product Finder em saúde/ortopedia no `domain 12` e
+conferir contra o que você **sabe**: seus ASINs aparecem? seus concorrentes conhecidos aparecem?
+o histórico tem profundidade?
+
+**Decide o desenho da fase:**
+- cobertura boa → T3 faz Amazon + ML;
+- cobertura ruim → T3 entrega **só ML** (JoomPulse já se provou no §2) e a Amazon entra depois por
+  outro caminho (ex.: catálogo próprio da SP-API + `getCompetitiveSummary`).
+
+Não é burocracia: é o que evita construir um job para uma fonte que não enxerga o seu nicho.
+
+### T1 · Migration `0032_sourcing.sql`
+
+Tabelas `src_brands` e `src_candidates` do §8, com `tenant_id`, RLS por tenant, chave natural
+`(tenant_id, source, external_id)` e índices por `(tenant_id, status)` e `(tenant_id, brand_id)`.
+O `raw jsonb` entra **já** na política de retenção da 0027 — não repetir o erro de hoje, em que a
+retenção veio depois de estourar o plano.
+
+### T2 · `lib/keepa.ts` — cliente com token bucket
+
+Espelha `spapi/client.ts`: fila por operação, respeita `tokensLeft`/`refillIn` da resposta, backoff
+com retry. Duas regras do §4.1 viram código, não comentário:
+- **`offers` nunca na varredura** — só para candidato já aprovado;
+- **ASIN que está em `sku_map` não é consultado** — a SP-API já tem, e com dado real.
+
+### T3 · `jobs/srcDiscover.ts` — a varredura
+
+`runJob("src_discover", …)` para herdar log, cursor e alerta de falha. Por marketplace:
+
+- **Amazon (Keepa):** Product Finder por categoria + filtros → lista de ASINs → detalhe em lote.
+- **ML (JoomPulse):** consulta aos cubos do §2 — `MlbCategoriesMonthly` para achar a categoria com
+  `opportunityLevel = high`, depois `MercadoProductsWeekly` para os produtos e a marca.
+  **Via MCP connector se o servidor for remoto; senão, ler do cache materializado** (§4).
+
+Depois, em ambos: descartar o que já está em `sku_map` / `ml_items`, gravar em `src_candidates` com
+`upsert` por chave natural, e marcar `estimates_disclosed`.
+
+**Filtros iniciais** (ajustar com a primeira lista na mão): categorias de saúde/ortopedia/mobilidade,
+ticket R$ 80–600, `numSellers` baixo para o GMV da categoria, crescimento MoM positivo.
+Guardar os filtros em `settings`, não no código — você vai querer mexer sem deploy.
+
+### T4 · Normalização de marca
+
+O problema já apareceu na validação: `DELLAMED`, `DELLAMEDCOMPACTA` e `DELLAMEDD800PARAPORTATIL`
+são a mesma marca, e `MercadoProductsWeekly` ainda **trunca marca em 25 caracteres** (os cubos
+`Sorted*` não). Sem isto, a Fase 2 aborda o mesmo fornecedor três vezes — exatamente o que queima
+número.
+
+Pipeline: normalizar (maiúscula, sem acento, tirar modelo/medida) → agrupar candidatos por prefixo →
+**Haiku decide** o agrupamento duvidoso → grava em `src_brands.names_seen[]`.
+É o mesmo padrão da 0030 (`product_aliases`): tabela de equivalência + sugestão automática + a
+decisão final visível.
+
+### T5 · Migration `0033_sourcing_views.sql` — o score em SQL
+
+`v_src_opportunity`, com `opportunity_score` ponderando:
+
+| Sinal | Peso | Por quê |
+|---|---|---|
+| Proximidade do catálogo atual | alto | Cadeira de rodas > eletrônico: você conhece canal, logística e cliente |
+| Margem estimada com as taxas reais (`v_sku_fee_profile`) | alto | O ativo que ninguém copia |
+| GMV ÷ nº de vendedores | médio | Espaço por concorrente |
+| Crescimento MoM da categoria | médio | Entrar subindo |
+| Concentração (`monopolisation`) | negativo | Categoria dominada por um é armadilha |
+| Ticket alto demais | negativo | Capital de giro por unidade |
+
+Em SQL, como manda o CLAUDE.md. O TS só exibe.
+
+### T6 · Tela `/oportunidades`
+
+Server Component com o `PeriodPicker` que já existe. Lista ordenada por score, filtro por
+marketplace/categoria/marca, e três ações: **descartar** (com motivo, que vira sinal de treino),
+**marcar "já vendo"** e **promover para Fase 2**. Badge de "estimativa" em toda coluna do JoomPulse
+ou Keepa.
+
+### T7 · Cron e teto de custo
+
+Diário, fora do horário dos syncs pesados (a janela livre é `:25`–`:44`, §CONTEXT). Teto diário de
+tokens Keepa e de gasto de LLM em `settings`; ao estourar, o job para e avisa — em vez de descobrir
+pela fatura.
+
+**Pronto quando:** a lista da manhã tem produtos que você olha e pensa "esse eu não conhecia", a
+marca está certa em ≥90% dos casos, e nada que você já vende aparece como novidade.
 
 ## 10. Problemas e soluções
 
