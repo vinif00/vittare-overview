@@ -86,14 +86,29 @@ revoke execute on function prune_raw() from public, anon, authenticated;
 grant  execute on function prune_raw() to service_role;
 
 -- ============================================================
--- RODAR À MÃO, uma vez, DEPOIS desta migration — e fora dela, porque VACUUM não roda em transação.
--- Idealmente com o cron do worker pausado: o VACUUM FULL tranca a tabela por alguns minutos.
--- Faça uma tabela de cada vez e confira o tamanho entre elas.
+-- RODAR À MÃO, uma vez, DEPOIS desta migration.
+--
+-- ⚠️ UM COMANDO POR ABA, sozinho. O SQL Editor do Supabase envolve MÚLTIPLOS statements numa
+-- transação, e `VACUUM` não roda dentro de transação: colar o bloco inteiro devolve
+-- `ERROR: 25001: VACUUM cannot run inside a transaction block` E REVERTE O `prune_raw()` JUNTO —
+-- a poda parece ter funcionado e não foi gravada. Com um único comando na aba, o editor manda em
+-- autocommit e o VACUUM passa. (Não perca tempo com o truque de forçar a reescrita via
+-- `alter table … alter column raw type jsonb using raw::jsonb`: o Postgres reconhece a conversão
+-- como trivial, pula a reescrita e o tamanho não muda. Foi testado.)
+--
+-- Não é preciso pausar o worker: o VACUUM FULL tranca a tabela por alguns minutos e um job que
+-- tente escrever nesse intervalo apenas falha e refaz no ciclo seguinte. Se quiser evitar até isso,
+-- a janela livre de cron é entre :25 e :44 de qualquer hora (fuso São Paulo).
 --
 --   select * from prune_raw();          -- marca as linhas como mortas (não devolve disco ainda)
---   vacuum full financial_events;       -- a maior economia: ~128 MB
+--   vacuum full financial_events;       -- é ele que devolve o disco
 --   vacuum full raw_payloads;
---   analyze financial_events;
+--   analyze financial_events;           -- a reescrita zera as estatísticas; sem isto o planejador
+--                                       -- escolhe planos ruins e consultas passam a estourar o timeout
+--
+-- Resultado real da primeira execução (13/09/2026): `financial_events` caiu de **373 MB para 73 MB**
+-- (121.591 linhas com o `raw` podado, 18.154 mantidas na janela de 45 dias, total 139.745 — nenhuma
+-- linha perdida, conferido contra as contagens de antes). O banco saiu de ~513 MB para ~200 MB.
 --
 -- Para ver onde o espaço está antes e depois:
 --   select relname,

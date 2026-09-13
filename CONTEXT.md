@@ -90,6 +90,13 @@ corpo da função, e o worker chamando passo a passo (`lib/syncRun.ts`) — um p
 mais os outros e o log diz qual estourou. Depois dela: **11.225 linhas**, margem começando em
 17/09/2025, batendo com o primeiro pedido.
 
+✅ **RESOLVIDO no mesmo dia: o banco saiu de ~513 MB para ~200 MB.** `financial_events` caiu de
+**373 MB para 73 MB** depois do `prune_raw()` + `vacuum full` (121.591 linhas com o `raw` podado,
+18.154 mantidas na janela de 45 dias, total 139.745 — conferido contra as contagens de antes,
+nenhuma linha perdida). Como fazer de novo: ver o rodapé da 0027, **um comando por aba**.
+
+O histórico do problema, porque a causa continua valendo:
+
 ⚠️ **O banco estourou o free tier do Supabase: 0,513 GB contra o limite de 0,5 GB.** Passar do
 limite coloca o projeto em **somente-leitura**, o que para o worker inteiro — é o item com prazo.
 Não tem relação com o timeout (um é disco, outro é CPU), mas os dois vieram do backfill.
@@ -165,10 +172,19 @@ Se um dia isso voltar a doer, o passo seguinte é materialização **incremental
 dias tocados, virando tabela com merge em vez de matview). É reescrita séria e o FIFO complica:
 mexer num lote antigo muda o custo de tudo que vem depois dele.
 
-### O que falta aplicar (nesta ordem)
-1. `0027_retencao_de_payloads.sql` + o `VACUUM FULL` manual do rodapé (com o cron pausado). **Prazo.**
-2. `0028_sku_sem_anuncio.sql` → depois conferir `v_sku_sem_vinculo` e vincular à mão em Configurações.
-3. `0029_cost_compare_do_cache.sql` → aí sim revisar `v_cost_compare_monthly`/`_product`.
+### O que falta aplicar
+~~0026~~, ~~0027 + `VACUUM FULL`~~, ~~0028 + vínculos~~ **feitos em 13/09**.
+Falta só **`0029_cost_compare_do_cache.sql`** → depois revisar `v_cost_compare_monthly`/`_product`,
+que hoje ainda estouram o timeout por lerem `v_sale_cost` ao vivo.
+
+### Armadilha do SQL Editor do Supabase (custou tempo em 13/09)
+O editor envolve **múltiplos statements numa transação**, e `VACUUM` não roda em transação. Colar um
+bloco com `select prune_raw(); vacuum full …;` devolve `ERROR: 25001` **e reverte o `prune_raw()`
+junto** — a poda parece ter rodado (retorna as linhas) e não foi gravada. Com **um único comando na
+aba**, o editor manda em autocommit e o `VACUUM` passa. Também não perca tempo com o truque de
+forçar reescrita por `alter table … alter column raw type jsonb using raw::jsonb`: o Postgres
+reconhece a conversão como trivial, pula a reescrita e o tamanho não muda (testado). E rode
+`analyze` depois: a reescrita zera as estatísticas e sem elas o planejador passa a estourar timeouts.
 
 ## Estado da sessão 4 (13/09/2026, madrugada — histórico)
 
