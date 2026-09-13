@@ -11,9 +11,12 @@
  */
 import { db } from "./supabase.js";
 import { env } from "./env.js";
+import { dateOnly } from "./util.js";
 
 const r2 = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
-const dia = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+// Datas no fuso do vendedor, NÃO em UTC: entre 21h e meia-noite em São Paulo o UTC já virou o dia
+// seguinte, e o pacote passava a chamar de "ontem" um dia que ainda estava acontecendo.
+const dia = (offset: number) => dateOnly(new Date(Date.now() - offset * 86_400_000), "America/Sao_Paulo");
 
 async function q<T>(view: string, cols: string, tune?: (b: any) => any): Promise<T[]> {
   let b: any = db().from(view).select(cols).eq("tenant_id", env().TENANT_ID);
@@ -65,6 +68,9 @@ export async function montarPacote(escopo: "diario" | "semanal" = "diario") {
     fuso: "America/Sao_Paulo",
     hoje: dia(0),
     ontem: dia(1),
+    dia_em_curso: dia(0),
+    aviso_dia_parcial: `O dia ${dia(0)} ainda está acontecendo: as linhas marcadas com parcial=true estão incompletas. Não compare um dia parcial com dias fechados e não conclua nada de queda a partir dele.`,
+    aviso_defasagem_ads: "A publicidade da Amazon (ads_daily) chega com ~1 dia de atraso; ads_spend=0 no dia mais recente é normal, não é campanha parada.",
     observacoes_de_metodo: [
       "Margem = receita − taxas do marketplace − custo de aquisição (FIFO, lote realmente consumido) − imposto.",
       "Publicidade e armazenagem são do dia, não do pedido; entram na margem líquida diária.",
@@ -74,7 +80,7 @@ export async function montarPacote(escopo: "diario" | "semanal" = "diario") {
     ],
     configuracoes: { amazon: sets[0] ?? null, ml: msets[0] ?? null },
     amazon: {
-      pnl_diario: pnlA.map((d) => ({ ...d, net_revenue: r2(d.net_revenue), net_margin: r2(d.net_margin), acquisition_cost: r2(d.acquisition_cost), amazon_fees: r2(d.amazon_fees), ads_spend: r2(d.ads_spend), taxes: r2(d.taxes) })),
+      pnl_diario: pnlA.map((d) => ({ ...d, parcial: d.date >= dia(0), net_revenue: r2(d.net_revenue), net_margin: r2(d.net_margin), acquisition_cost: r2(d.acquisition_cost), amazon_fees: r2(d.amazon_fees), ads_spend: r2(d.ads_spend), taxes: r2(d.taxes) })),
       ultimos_7d: janela(pnlA, dia(7), dia(1), camposA),
       sete_dias_anteriores: janela(pnlA, dia(14), dia(8), camposA),
       ultimos_30d: janela(pnlA, dia(30), dia(1), camposA),
@@ -83,7 +89,7 @@ export async function montarPacote(escopo: "diario" | "semanal" = "diario") {
       estoque_critico: covA.filter((c) => ["critical", "warning"].includes(c.level)).slice(0, 20),
     },
     mercado_livre: {
-      pnl_diario: pnlM.map((d) => ({ ...d, net_revenue: r2(d.net_revenue), net_margin: r2(d.net_margin), acquisition_cost: r2(d.acquisition_cost), ml_fees: r2(d.ml_fees), ads_spend: r2(d.ads_spend) })),
+      pnl_diario: pnlM.map((d) => ({ ...d, parcial: d.date >= dia(0), net_revenue: r2(d.net_revenue), net_margin: r2(d.net_margin), acquisition_cost: r2(d.acquisition_cost), ml_fees: r2(d.ml_fees), ads_spend: r2(d.ads_spend) })),
       ultimos_7d: janela(pnlM, dia(7), dia(1), camposM),
       sete_dias_anteriores: janela(pnlM, dia(14), dia(8), camposM),
       ultimos_30d: janela(pnlM, dia(30), dia(1), camposM),
