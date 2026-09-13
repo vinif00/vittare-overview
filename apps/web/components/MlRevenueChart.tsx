@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 import { money } from "@/lib/format";
 

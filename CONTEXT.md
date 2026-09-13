@@ -279,8 +279,20 @@ Conferência que dá confiança: no período com as duas fontes, as cobranças s
 - `ml_ads_daily` só vai até **14/06/2026** para trás (mesmo limite de API da Amazon). O gasto de ads
   aparece zerado de set/2025 a mar/2026 — ou não havia campanha, ou o faturamento não capturava.
   Total do ano: só R$ 1.528, então distorce pouco. A tela avisa quando o período tem dado sem API.
-- **6 `ml_items` sem `product_id`** — o equivalente dos SKUs sem vínculo da Amazon, que renderam
-  R$ 46,6 mil lá. Não medido o impacto aqui; vale rodar o mesmo diagnóstico.
+- **4 anúncios do ML sem `product_id`** (6 linhas em `ml_items`, porque um tem 3 variações).
+  Impacto medido: **23 vendas, R$ 3.005 de receita, R$ 1.793 de margem sem custo** — pequeno em
+  valor absoluto perto dos R$ 46,6 mil da Amazon, mas são **14% da margem anual do ML** (R$ 12.445).
+  São 25 das 872 vendas do canal (2,9%). Candidatos procurados nas notas:
+  - `MLB4204337405` *Elevador Assento Vaso Sit 5* → **`FORN:17809349000171:SITV`** "ELEVADOR DE
+    ASSENTO SANITARIO SIT V CARCI" (2 un, R$ 189). "Sit 5" e "SIT V" são o mesmo (V romano);
+    candidato forte, confirmar e vincular.
+  - `MLB5770909492` *Estetoscópio Eternity Malbec Grafite* → existe `7898523734433` "ESTETO BIC
+    ETERNITY III DUP ALL BLACK" (R$ 156,88), mas a cor não bate. Não vincular sem confirmar.
+  - `MLB5689473686` *Lençol Capa Plástico Solteiro* (vende a R$ 35,15) → nenhum protetor das notas
+    bate; o mais próximo custa R$ 58,15, mais caro que o preço de venda.
+  - `MLB4199932969` *Faixa Abdominal 3 Gomos* → **nenhuma nota**, em nenhum fornecedor. Repare que
+    na Amazon o `FAIXA-3ELAST-GG` também ficou sem produto: **é o mesmo item nos dois canais e não
+    existe nota dele**. Ou nunca foi comprado por NF-e, ou é fornecedor fora do `itens_nfe`.
 - **Margem do ML caiu para 2,3% em ago/2026** (R$ 6.123 de receita, R$ 140 de margem), contra 18,6%
   em out/2025. O canal inteiro rendeu R$ 12.445 no ano sobre R$ 132.827 de receita.
 
@@ -390,6 +402,13 @@ adicionada ao GitHub. Três armadilhas que vão se repetir e custaram tempo:
   bloqueio dos outros executáveis. O CLAUDE.md pede esse build ao fim da sessão; aqui o que dá para
   garantir é `npm run typecheck` (tsc é JavaScript puro, passa), e o build real acontece na Vercel.
   Se precisar validar o web localmente, faça pela Vercel (preview de branch).
+- ⚠️ **Nunca edite `.ts`/`.tsx` com `Set-Content -Encoding utf8` no PowerShell 5.1**: ele grava BOM,
+  e o BOM entra ANTES de `"use client"` / `"use server"`, que precisam ser a primeira coisa do
+  arquivo. Aconteceu na sessão 5 em `MlRevenueChart.tsx` e `ml/configuracoes/actions.ts` — as server
+  actions do ML poderiam ter parado de funcionar em produção sem erro de typecheck. Use as
+  ferramentas de edição de arquivo, ou
+  `[System.IO.File]::WriteAllText($p, $t, (New-Object System.Text.UTF8Encoding($false)))`.
+  Para varrer: comparar os 3 primeiros bytes com `EF BB BF`.
 - **`node` não está no PATH** de um shell novo. Prefixe:
   `$env:Path="C:\Users\thiag\AppData\Local\node-portable\node-v22.23.2-win-x64;"+$env:Path`.
 - **Sem `psql` nem acesso direto ao banco.** As migrations são coladas no SQL Editor do Supabase à
