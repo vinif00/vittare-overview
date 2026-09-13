@@ -53,9 +53,20 @@ if (mlConfigured()) {
 // Só em produção (Railway: NODE_ENV=production no Dockerfile) ou com RUN_ON_START=true.
 // Em dev o `tsx watch` reinicia a cada edição de arquivo e dispararia um sync completo toda vez (queima cota da Amazon).
 // Execuções que ficaram "running" de um processo anterior (deploy/reinício) nunca vão terminar → marca como erro.
-db().from("sync_runs").update({ status: "error", finished_at: new Date().toISOString(), error: "interrompido (worker reiniciou)" })
-  .eq("status", "running").lt("started_at", new Date(Date.now() - 10 * 60_000).toISOString())
-  .then(({ error }) => { if (error) log.warn({ err: error.message }, "limpeza de sync_runs falhou"); });
+//
+// A referência é o INSTANTE EM QUE ESTE PROCESSO SUBIU, não "10 minutos atrás" como antes: nenhum
+// job desta instância pode ter começado antes dela existir, então todo `running` anterior é órfão,
+// por mais recente que seja. Com a régua de 10 min, um job morto no meio de um deploy ficava
+// `running` para sempre — aconteceu em 13/09/2026 com o `traffic`, que morreu 2 min antes do worker
+// novo subir e escapou da limpeza. Pior que o registro sujo: `alerts` só procura status `error`,
+// então um job travado em `running` é justamente o que ninguém é avisado.
+const subiuEm = new Date().toISOString();
+db().from("sync_runs").update({ status: "error", finished_at: subiuEm, error: "interrompido (worker reiniciou)" })
+  .eq("status", "running").lt("started_at", subiuEm)
+  .then(({ error, count }) => {
+    if (error) log.warn({ err: error.message }, "limpeza de sync_runs falhou");
+    else if (count) log.info({ orfaos: count }, "sync_runs órfãos marcados como erro");
+  });
 
 const runOnStart = process.env.RUN_ON_START === "true" || (process.env.NODE_ENV === "production" && process.env.RUN_ON_START !== "false");
 if (runOnStart) {

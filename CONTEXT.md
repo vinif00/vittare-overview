@@ -172,11 +172,11 @@ Se um dia isso voltar a doer, o passo seguinte é materialização **incremental
 dias tocados, virando tabela com merge em vez de matview). É reescrita séria e o FIFO complica:
 mexer num lote antigo muda o custo de tudo que vem depois dele.
 
-### O que falta aplicar
-~~0026~~, ~~0027 + `VACUUM FULL`~~, ~~0028 + vínculos~~, ~~0029~~ — **aplicadas em 13/09.**
-Falta **`0030_product_aliases.sql`** (une cadastros duplicados do mesmo produto — ver abaixo).
-Depois de aplicar, conferir: `select * from v_product_alias_candidatos;` deve voltar vazio, e
-`v_product_link_health` não deve mais acusar a Almofada Shiatsu nem a Fita Kelogel.
+### Migrations: nada pendente
+**0026 a 0031 todas aplicadas e validadas em 13/09.** Saúde conferida no fim da sessão: banco em
+~200 MB (limite 500), refreshes passando (`refresh_mv_sale_cost` ~29 s, `refresh_mv_product_unit_cost`
+~1 s), matviews em dia, `v_product_alias_candidatos` vazia, e nenhum job com erro real — só dois
+`interrompido (worker reiniciou)`, consequência normal de deploy.
 
 ## Revisão do FIFO com o histórico completo (13/09/2026) — feita
 
@@ -249,11 +249,20 @@ dias — é por isso que `ads_daily` começa em 13/06 (`jobs/ads.ts` limita a `m
 o primeiro backfill correu em 11/09/2026). **Daqui para frente não se perde mais nada**: `ads_daily`
 é tabela, o job só faz `upsert` e reprocessa apenas D-14..D-1, então o histórico só acumula.
 
-A **0031** faz duas coisas: rateia cada cobrança pelos dias desde a cobrança anterior (o período que
-ela cobre) e corta o fallback explicitamente no primeiro dia com dado da Ads API. Simulado antes de
-aplicar: 271 dias cobertos, R$ 44.252 distribuídos, de R$ 1,93 a R$ 500/dia (média R$ 163); os 8
-piores dias viram positivos e os dias negativos do período caem de 23 para 11. A `source` marca esses
-dias como `finances_rateado` para o dado nunca se passar por medição.
+A **0031** — **aplicada e validada em 13/09** — faz duas coisas: rateia cada cobrança pelos dias desde
+a cobrança anterior (o período que ela cobre) e corta o fallback explicitamente no primeiro dia com
+dado da Ads API. A `source` marca esses dias como `finances_rateado`, para o dado nunca se passar por
+medição. Resultado conferido no banco, idêntico à simulação feita antes de escrever a migration:
+
+| origem | dias | total | por dia (min / média / máx) | período |
+|---|---|---|---|---|
+| `finances_rateado` | 271 | R$ 44.252,87 | 1,93 / 163,29 / 500,17 | 15/09/2025 → 12/06/2026 |
+| `ads_api` | 92 | R$ 18.315,51 | 11,03 / 199,08 / 850,79 | 13/06/2026 → 12/09/2026 |
+
+Os 8 dias que eram os piores do ano **viraram todos positivos** (24/04: −R$ 2.162 → +R$ 1,85;
+17/04: −R$ 1.392 → +R$ 796). Dias com margem negativa no ano inteiro: **14**, e agora são dias
+genuinamente ruins. Sem picos residuais (o maior dia rateado é R$ 500) e sem data duplicada entre as
+duas origens, que quebraria o índice único de `mv_ads_spend_daily`.
 
 O corte explícito não é luxo: a Amazon **continua** cobrando ~R$ 2.500 a cada ~10 dias (8 cobranças
 entre 17/06 e 02/09). Hoje elas não entram por acaso, porque há veiculação em todos esses dias — se
@@ -547,17 +556,18 @@ Ajustes feitos na sessão 2 por causa disso:
 
 0. ~~Esperar o `orders`~~ / ~~`git push`~~ / ~~conferir o `refresh_dashboard`~~ **feitos na sessão 5.**
    Ver "Estado atual": o backfill fechou, o push saiu (`8475096`) e o refresh era estrutural mesmo → 0026.
-1. **Aplicar a 0027 e rodar o `VACUUM FULL`** — o banco está acima do limite do plano e o risco é o
-   projeto virar somente-leitura. É o único item com prazo.
-2. **Aplicar a 0028** e vincular à mão o que `v_sku_sem_vinculo` listar. São ~12 SKUs valendo
-   R$ 46,6 mil de margem hoje contada sem custo nenhum. `DOHLER-BRANCA` continua dependendo da
-   decisão do kit de 2 produtos (ver "Decisões de negócio pendentes").
-3. **Aplicar a 0029 e revisar o FIFO** com o histórico completo: `v_cost_compare_monthly` e
-   `v_cost_compare_product` mudam bastante agora que são 12.831 pedidos e um ano de eventos
-   financeiros (antes eram 5.325 e 3 meses). A simulação original dizia +R$ 4.379 de margem; com o
-   ano inteiro esse número não vale mais.
-4. **Bot em produção**: colar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY` no
-   Railway (as duas primeiras estão vazias, a terceira não existe) e ajustar o prompt do briefing.
+1. ~~0027 + VACUUM~~, ~~0028 + vínculos~~, ~~0029 + revisão do FIFO~~ — **feitos em 13/09.**
+2. **Bot em produção — virou o item mais importante.** Colar `TELEGRAM_BOT_TOKEN`,
+   `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY` no Railway. O alerta nº 6 (`alerts.ts`, "vende mais do
+   que comprou", `sem_lastro > 10`) é a **única rede de segurança automática** para o problema que
+   custou mais caro nesta sessão: quando um produto se parte em dois cadastros ou uma nota deixa de
+   entrar, esse alerta enxerga o sintoma em até um dia. Sem ele, tudo isso só aparece meses depois,
+   numa revisão manual — foi exatamente o que aconteceu com a Almofada Shiatsu e o Andador.
+3. **Procurar as notas do Andador Hidrolight (dez/2025 → mar/2026)** — 156 unidades sem lastro, o
+   maior buraco restante. Ver o diagnóstico em "Dois casos que NÃO são duplicidade de cadastro".
+4. **Vincular o que sobrou**, com o impacto já medido: no ML, `MLB4204337405` → `FORN:…:SITV`
+   (candidato forte); na Amazon, `ADIP-SUPER-FBA` → `7908598900661` (confirmar). O kit `DOHLER-*`
+   depende da decisão sobre kit de 2 produtos e ficou de fora por escolha do dono.
 5. **Dívida técnica ainda aberta:**
    - `orders.ts` grava `items_synced: false` para todo pedido paginado, inclusive os que já tinham
      itens → qualquer reinício de backfill refaz tudo. Ideia: só marcar `false` quando `last_updated`
@@ -657,6 +667,17 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-09-13** — Sessão 5 (cont.), tarde. **Publicidade**: os 8 dias mais negativos do ano eram
+  todos dia de cobrança do cartão — o fallback das Finances não é gasto diário, e nove meses estavam
+  espremidos em 26 dias de ~R$ 2.500. **0031** rateia e corta o fallback explicitamente (aplicada e
+  validada). **Visão geral** ganhou período personalizado e agrupamento por dia/semana/mês, nos dois
+  canais; `agrupar` virou genérico porque os dois P&L têm colunas diferentes. **Auditoria do ML**:
+  só faltava o seletor de período — 0028 e 0031 não se aplicam lá (o `mlItems` já busca anúncio
+  `closed`; a cobrança de ads do ML é diária) e a 0030 herda de graça porque a resolução é na origem.
+  Corrigido um **BOM** que eu mesmo introduzi em dois arquivos do web e que teria desarmado
+  `"use client"` / `"use server"` sem erro de typecheck. Limpeza de `sync_runs` órfãos passou a usar
+  o instante de boot como referência, em vez de "10 minutos atrás".
 
 - **2026-09-13** — Sessão 5 (Claude Code), manhã. Confirmado que o backfill do `orders` fechou
   (12.831 pedidos, um ano de histórico, itens completos) e feito o `git push` represado. O
