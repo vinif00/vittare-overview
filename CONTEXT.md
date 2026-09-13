@@ -74,7 +74,59 @@ amz-dash/
     └─ lib/format.ts         ← BRL, %, datas
 ```
 
-## Estado atual (13/09/2026, sessão 4 — leia isto primeiro)
+## Estado atual (13/09/2026, sessão 5 — leia isto primeiro)
+
+**O backfill do `orders` TERMINOU e deu certo.** 12.831 pedidos, histórico de **17/09/2025 até
+hoje**, `items_synced=false` zerado, 12.868 itens. O `git push` que estava represado foi feito
+(`8475096`), então Railway e Vercel estão na versão nova. Nada mais está travando deploy.
+
+**O `refresh_dashboard()` falhou mesmo — era estrutural, como previsto.** Os logs do Railway
+mostravam `canceling statement due to statement timeout` em todo job, inclusive no
+`refresh_ml_dashboard`. Resultado: `mv_order_item_margin` estava parada em **2.725 linhas** contra
+~11.276 itens elegíveis, e **o site mostrou números errados o dia inteiro** (12/09 aparecia com 10
+unidades e R$ 175 de margem; o certo era 15 e R$ 306).
+Corrigido pela **migration 0026** (aplicada): um `refresh` por função, com `statement_timeout` no
+corpo da função, e o worker chamando passo a passo (`lib/syncRun.ts`) — um passo lento não derruba
+mais os outros e o log diz qual estourou. Depois dela: **11.225 linhas**, margem começando em
+17/09/2025, batendo com o primeiro pedido.
+
+⚠️ **O banco estourou o free tier do Supabase: 0,513 GB contra o limite de 0,5 GB.** Passar do
+limite coloca o projeto em **somente-leitura**, o que para o worker inteiro — é o item com prazo.
+Não tem relação com o timeout (um é disco, outro é CPU), mas os dois vieram do backfill.
+Onde está o espaço, medido linha a linha: `financial_events` ~167 MB (139 mil linhas), `raw_payloads`
+~17 MB, `amazon_orders` ~16 MB, `amazon_order_items` ~11 MB. **77% de cada linha de
+`financial_events` é a coluna `raw`** — que nenhuma view lê (conferido em todas as migrations; as
+únicas colunas `raw` realmente consumidas são `amazon_order_items.raw` na 0011 e `ml_orders.raw` na
+0022) e que ainda é duplicada: um item com 6 tipos de taxa grava 6 linhas com a mesma `ItemFeeList`.
+A **migration 0027** cria a política de retenção (`raw_retention`), a função `prune_raw()` e o job
+`prune` (cron 04:45). **Falta aplicar, e falta o `VACUUM FULL` manual** — é ele que devolve o disco;
+`delete`/`update` só marcam as linhas como mortas. O passo está no rodapé da 0027.
+
+**R$ 46,6 mil de margem fantasma.** Com o P&L enxergando o ano inteiro, apareceram **743 vendas com
+custo ZERO** (R$ 73,2 mil de receita). Três causas distintas, e só a primeira é bug:
+1. (R$ 28,9 mil) **SKUs que não existiam em `sku_map`**: `BUBA-TAPETEARCOIRIS`, `BUBA-BENTOBOX`,
+   `BUBA-TAPETEBABYDINO`, `BUBA-TAPETEMAR-VT`, `OU-GUARDABAMBU-VT`, `HIPBANDFL64-VIT`. O `listings`
+   só traz anúncio **ativo**; anúncio encerrado some do relatório e as vendas ficam. Como o custo
+   nasce de `sku_map → product_id → lote`, essas vendas nunca teriam custo — e Configurações nem
+   conseguia mostrá-las para vincular. Corrigido: `seedSkuMap()` em `jobs/orders.ts` semeia o
+   `sku_map` pelas próprias vendas (`on conflict do nothing`, nunca toca em SKU já cadastrado), e a
+   **migration 0028** faz o mesmo para o histórico + cria `v_sku_sem_vinculo`.
+2. 6 SKUs em `sku_map` com `product_id` nulo (`ADIP-SUPER-FBA`, `DOHLER-BRANCA`, `DOHLER-ROSA-CLARO`,
+   `DOHLER-ROSA-ESCURO`, …) — vinculáveis pela tela hoje; é decisão de cadastro, não código.
+3. 19 vendas com vínculo certo e fila FIFO esgotada — resíduo esperado.
+O mês com mais unidades sem custo é **maio/2026** (128), não os antigos: não é só "histórico
+anterior às notas".
+
+**Conferência do FIFO ainda não feita.** `v_cost_compare_monthly`/`_product` liam `v_sale_cost` ao
+vivo (reconstrói a fila dos dois canais a cada SELECT) e estouravam o timeout. A **migration 0029**
+troca para `v_sale_cost_cached`. Falta aplicar e então, enfim, revisar o FIFO.
+
+### O que falta aplicar (nesta ordem)
+1. `0027_retencao_de_payloads.sql` + o `VACUUM FULL` manual do rodapé (com o cron pausado). **Prazo.**
+2. `0028_sku_sem_anuncio.sql` → depois conferir `v_sku_sem_vinculo` e vincular à mão em Configurações.
+3. `0029_cost_compare_do_cache.sql` → aí sim revisar `v_cost_compare_monthly`/`_product`.
+
+## Estado da sessão 4 (13/09/2026, madrugada — histórico)
 
 **`orders` rodando no Railway, sem supervisão.** Começou 13/09 01:17 UTC com `BACKFILL_DAYS=365`. A fase de pedidos
 terminou: **12.827 pedidos** (de 5.325), histórico de **17/09/2025 até hoje** — o backfill de 1 ano funcionou.
@@ -141,6 +193,17 @@ adicionada ao GitHub. Três armadilhas que vão se repetir e custaram tempo:
   e depois `node apps/worker/dist/cli.js <job>`. `tsc` é JavaScript, não é bloqueado.
 - **O MSI do Node falha com 1603** (elevação). Resolvido com o Node portátil em zip de nodejs.org, extraído em
   `%LOCALAPPDATA%\node-portable` — sem admin. Versão usada: v22.23.2.
+- **`npm run build -w apps/web` NÃO roda nesta máquina** (descoberto na sessão 5). O WDAC bloqueia
+  `@next/swc-win32-x64-msvc` e o `--ignore-scripts` deixa `@tailwindcss/oxide` sem binário nativo →
+  `Cannot find native binding` ao compilar `globals.css`. **Não é erro de código**: é o mesmo
+  bloqueio dos outros executáveis. O CLAUDE.md pede esse build ao fim da sessão; aqui o que dá para
+  garantir é `npm run typecheck` (tsc é JavaScript puro, passa), e o build real acontece na Vercel.
+  Se precisar validar o web localmente, faça pela Vercel (preview de branch).
+- **`node` não está no PATH** de um shell novo. Prefixe:
+  `$env:Path="C:\Users\thiag\AppData\Local\node-portable\node-v22.23.2-win-x64;"+$env:Path`.
+- **Sem `psql` nem acesso direto ao banco.** As migrations são coladas no SQL Editor do Supabase à
+  mão. Para inspecionar dados daqui, use a API REST com a `SUPABASE_SERVICE_ROLE_KEY` do `.env` —
+  lembrando que ela herda o `statement_timeout` de 8 s (foi assim que a sessão 5 mediu tudo).
 
 O `.env` local foi montado a partir das variáveis do Railway, **com as `ML_*` comentadas de propósito** — o refresh
 token do ML é de uso único e um worker local com elas brigaria com produção.
@@ -270,14 +333,30 @@ Ajustes feitos na sessão 2 por causa disso:
 - Fuso: `v_order_item_margin` converte `purchase_date` para `settings.timezone`; `v_ads_spend_daily` usa `America/Sao_Paulo` fixo.
 - Vercel: o site usa cookies (dinâmico), fine. O `WORKER_URL` precisa ser público (Railway dá domínio).
 
-## Próximos passos (13/09/2026, sessão 4)
+## Próximos passos (13/09/2026, sessão 5)
 
-0. **Esperar a fase de itens do `orders` terminar (~10:20 UTC) antes de qualquer push/redeploy** — ver o aviso no
-   Estado atual. Conferir depois: `items_synced=false` zerado e `sync_runs` do `orders` em `ok`.
-1. **`git push`** — a correção do `finances` está commitada local mas **não foi enviada**, justamente para não
-   redeployar o Railway no meio do backfill. É a primeira coisa a fazer quando o `orders` acabar.
-2. ~~Conferir o backfill do `finances`~~ **feito na sessão 4**: 3 janelas fecharam, distribuição mensal contínua.
-3. **Conferir se o `refresh_dashboard()` voltou a passar** — a verificação mais importante quando o `orders` acabar.
+0. ~~Esperar o `orders`~~ / ~~`git push`~~ / ~~conferir o `refresh_dashboard`~~ **feitos na sessão 5.**
+   Ver "Estado atual": o backfill fechou, o push saiu (`8475096`) e o refresh era estrutural mesmo → 0026.
+1. **Aplicar a 0027 e rodar o `VACUUM FULL`** — o banco está acima do limite do plano e o risco é o
+   projeto virar somente-leitura. É o único item com prazo.
+2. **Aplicar a 0028** e vincular à mão o que `v_sku_sem_vinculo` listar. São ~12 SKUs valendo
+   R$ 46,6 mil de margem hoje contada sem custo nenhum. `DOHLER-BRANCA` continua dependendo da
+   decisão do kit de 2 produtos (ver "Decisões de negócio pendentes").
+3. **Aplicar a 0029 e revisar o FIFO** com o histórico completo: `v_cost_compare_monthly` e
+   `v_cost_compare_product` mudam bastante agora que são 12.831 pedidos e um ano de eventos
+   financeiros (antes eram 5.325 e 3 meses). A simulação original dizia +R$ 4.379 de margem; com o
+   ano inteiro esse número não vale mais.
+4. **Bot em produção**: colar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY` no
+   Railway (as duas primeiras estão vazias, a terceira não existe) e ajustar o prompt do briefing.
+5. **Dívida técnica ainda aberta:**
+   - `orders.ts` grava `items_synced: false` para todo pedido paginado, inclusive os que já tinham
+     itens → qualquer reinício de backfill refaz tudo. Ideia: só marcar `false` quando `last_updated`
+     mudou de fato. (Não morde mais no dia a dia agora que o backfill acabou, mas morde no próximo.)
+   - `ordersBackfillReport()` (relatório em massa) segue não implementado.
+   - `saveRaw` grava o payload de **cada página** do `finances`. A 0027 poda, mas a escrita continua.
+
+### Referência — o que a sessão 4 deixou pendente e já foi resolvido
+3. ~~**Conferir se o `refresh_dashboard()` voltou a passar**~~ — resolvido pela 0026. Diagnóstico original:
    Ele falhou por statement timeout no fim do backfill do `finances`, então as matviews estão com a foto antiga e o
    site mostra números velhos. O `orders` chama o refresh ao terminar: no log do Railway, procurar `dashboard
    atualizado` (sucesso, traz o `ms`) ou `refresh_dashboard falhou` (`lib/syncRun.ts`). Dá para forçar com
@@ -364,6 +443,18 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-09-13** — Sessão 5 (Claude Code), manhã. Confirmado que o backfill do `orders` fechou
+  (12.831 pedidos, um ano de histórico, itens completos) e feito o `git push` represado. O
+  `refresh_dashboard()` falhou como estrutural, não como azar: o site passou o dia com a foto
+  anterior ao backfill (`mv_order_item_margin` em 2.725 de ~11.276 linhas) → **0026** quebra o
+  refresh em um passo por função. Com as matviews em dia, apareceram os dois achados da sessão:
+  **743 vendas com custo zero** (R$ 46,6 mil de margem fantasma), causadas sobretudo por SKUs que
+  vendem mas não têm anúncio ativo e por isso nunca entravam no `sku_map` → **0028** + `seedSkuMap()`;
+  e o **banco acima do limite do free tier** (0,513 de 0,5 GB), com 77% de `financial_events` sendo
+  uma coluna `raw` que nenhuma view lê e que é duplicada por tipo de taxa → **0027** (retenção +
+  job `prune`). **0029** põe as views de conferência do FIFO para ler o cache, destravando a revisão
+  do custo histórico. 0026 aplicada; 0027–0029 aguardando.
 
 - **2026-09-13** — Sessão 4 (Claude Code), madrugada. Retomada em máquina nova: repo clonado do zero, Git + chave SSH
   + Node 22 portátil instalados (ver "Ambiente de desenvolvimento no Windows"). Diagnóstico do backfill deixado
