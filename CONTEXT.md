@@ -276,13 +276,26 @@ Ajustes feitos na sessão 2 por causa disso:
    Estado atual. Conferir depois: `items_synced=false` zerado e `sync_runs` do `orders` em `ok`.
 1. **`git push`** — a correção do `finances` está commitada local mas **não foi enviada**, justamente para não
    redeployar o Railway no meio do backfill. É a primeira coisa a fazer quando o `orders` acabar.
-2. **Conferir o backfill do `finances`**: as 3 janelas fecharam? Sobrou buraco entre mar/2026 e jun/2026? A primeira
-   tentativa morreu no meio da janela 1 por statement timeout, antes do upsert adaptativo entrar.
-3. **Revisar o FIFO** com o histórico completo: `v_cost_compare_monthly` e `v_cost_compare_product` mudam bastante
+2. ~~Conferir o backfill do `finances`~~ **feito na sessão 4**: 3 janelas fecharam, distribuição mensal contínua.
+3. **Conferir se o `refresh_dashboard()` voltou a passar** — a verificação mais importante quando o `orders` acabar.
+   Ele falhou por statement timeout no fim do backfill do `finances`, então as matviews estão com a foto antiga e o
+   site mostra números velhos. O `orders` chama o refresh ao terminar: no log do Railway, procurar `dashboard
+   atualizado` (sucesso, traz o `ms`) ou `refresh_dashboard falhou` (`lib/syncRun.ts`). Dá para forçar com
+   `select refresh_dashboard();` no SQL Editor, que não tem o mesmo limite de tempo do PostgREST.
+   **Por que ficou apertado:** a função faz três `refresh materialized view concurrently` em sequência, numa chamada
+   só (0014), e cada um recalcula a view inteira do zero — não é incremental, e `concurrently` ainda compara com a
+   versão anterior para aplicar a diferença. A base cresceu de 38 mil para ~139 mil `financial_events` e de 5.325
+   para 12.827 pedidos, então o que cabia em 8 s pode não caber mais nem com o banco ocioso.
+   **Se falhar de novo com o banco parado, é estrutural** — não adianta reesperar. Opções, da mais barata à mais cara:
+   separar os três refreshes em chamadas independentes (cada um com seu limite de tempo); subir o `statement_timeout`
+   do papel que o worker usa; ou tornar a materialização incremental, atualizando só os dias tocados pelo sync em vez
+   de recalcular o histórico inteiro a cada execução.
+4. **Revisar o FIFO** com o histórico completo: `v_cost_compare_monthly` e `v_cost_compare_product` mudam bastante
    agora que existem 12.827 pedidos e um ano de eventos financeiros (antes eram 5.325 e 3 meses).
-4. **Bot em produção**: colar as três variáveis no Railway e ajustar o prompt do briefing (mais curto, ordenado por
+   Depende do item 3: sem o refresh, esses números ainda são a foto antiga.
+5. **Bot em produção**: colar as três variáveis no Railway e ajustar o prompt do briefing (mais curto, ordenado por
    impacto, sem repetir o que os alertas já dizem).
-5. **Dívida técnica achada nesta sessão, vale corrigir:**
+6. **Dívida técnica achada nesta sessão, vale corrigir:**
    - `orders.ts` grava `items_synced: false` para todo pedido que a paginação devolve, inclusive os que já tinham
      itens. Num backfill isso significa refazer `getOrderItems` de tudo a cada reinício — foi o que tornou o restart
      tão caro. Ideia: só marcar `false` quando `last_updated` mudou de fato.
