@@ -13,7 +13,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { montarPacote } from "../lib/dataPack.js";
 import { enviarTelegram, telegramConfigured } from "../lib/telegram.js";
-import { runJob } from "../lib/syncRun.js";
+import { runJob, saveRaw } from "../lib/syncRun.js";
 import { env } from "../lib/env.js";
 import { log } from "../lib/logger.js";
 
@@ -97,6 +97,9 @@ async function rodar(escopo: "diario" | "semanal") {
   }
   const titulo = escopo === "semanal" ? "📊 <b>Análise da semana</b>" : "☀️ <b>Bom dia — resumo de ontem</b>";
   const ok = await enviarTelegram(`${titulo}\n\n${r.texto}`);
+  // Guarda o que foi dito: dá para reler, comparar com o que aconteceu depois e ajustar o prompt
+  // sem precisar gerar de novo (cada geração custa dinheiro).
+  await saveRaw(`briefing_${escopo}`, new Date().toISOString().slice(0, 10), { texto: r.texto, tokens: r.tokens });
   log.info({ escopo, enviado: ok, tokens: r.tokens, tamanho: r.texto.length }, "briefing: fim");
 }
 
