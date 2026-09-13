@@ -121,6 +121,16 @@ anterior às notas".
 vivo (reconstrói a fila dos dois canais a cada SELECT) e estouravam o timeout. A **migration 0029**
 troca para `v_sale_cost_cached`. Falta aplicar e então, enfim, revisar o FIFO.
 
+**Efeito colateral da 0026 — já corrigido.** Vincular um SKU em Configurações passou a levar ~1 min
+por clique. Não foi regressão: `linkSku` sempre chamou `refresh_dashboard()` pelo PostgREST, mas até
+a 0026 a função **morria nos 8 s** — parecia instantâneo porque não fazia nada, e o cache nunca
+atualizava. Agora executa de verdade. O worker ganhou **`POST /refresh?canal=amazon|ml`** (responde
+202 e refresca em background, sem limite de HTTP) com **coalescência** em `agendarRefresh()`:
+enquanto um refresh roda, os pedidos que chegam viram UM refresh extra no fim — vincular 12 SKUs
+custa 2 refreshes, não 12. As server actions dos dois canais chamam o worker, com fallback para o
+RPC direto quando não há `WORKER_URL`. O `update` sempre commitou antes do refresh, então nenhum
+vínculo dependeu dessa espera.
+
 ### O que falta aplicar (nesta ordem)
 1. `0027_retencao_de_payloads.sql` + o `VACUUM FULL` manual do rodapé (com o cron pausado). **Prazo.**
 2. `0028_sku_sem_anuncio.sql` → depois conferir `v_sku_sem_vinculo` e vincular à mão em Configurações.
