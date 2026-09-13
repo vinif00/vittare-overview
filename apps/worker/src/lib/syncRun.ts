@@ -28,7 +28,7 @@ export async function runJob<T>(
     }
     await db().from("sync_runs").update({ status: "ok", finished_at: new Date().toISOString(), rows_written: rows, cursor: newCursor }).eq("id", run!.id);
     log.info({ job, rows, ms: Date.now() - started }, "job ok");
-    await refreshDashboard(job);
+    agendarRefresh(job); // não espera: agrega com os jobs vizinhos e roda em background
     return result;
   } catch (err) {
     const message = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
@@ -44,66 +44,126 @@ export async function runJob<T>(
 }
 
 /**
- * Atualiza a materialização da margem (migration 0005). Jobs que não mexem em pedidos/taxas/custo não precisam.
- * Se a migration ainda não foi aplicada, só loga um aviso.
+ * Refresh dos caches materializados — agregado, e só dos passos que o sync realmente mexeu.
+ *
+ * O refresh NUNCA é incremental: `refresh materialized view` reconstrói a view inteira do zero, e o
+ * `concurrently` nem torna isso mais barato (monta a versão nova completa e depois aplica a
+ * diferença — custa mais CPU, em troca de não travar a leitura). Medido em produção em 13/09/2026,
+ * com 12.831 pedidos e ~139 mil eventos financeiros:
+ *
+ *     mv_product_unit_cost     1,5 s
+ *     mv_sale_cost            26,6 s   ← fila FIFO dos dois canais, do primeiro lote até hoje
+ *     mv_order_item_margin    47,4 s
+ *     mv_ads_spend_daily      18,0 s
+ *     mv_ml_order_item_margin  2,5 s
+ *
+ * Ou seja ~94 s por refresh completo da Amazon. Como `refreshDashboard` era chamado ao fim de CADA
+ * job, o cron gastava ~50 min/dia recalculando o mesmo ano inteiro — e o ciclo `orders` → `finances`
+ * (que rodam em sequência a cada 2 h) disparava dois refreshes completos com segundos de diferença,
+ * sendo que o primeiro era jogado fora.
+ *
+ * Duas economias, ambas sem mudar o resultado:
+ *   1. AGREGAÇÃO por tempo: cada job pede o refresh e a execução espera DEBOUNCE_MS de silêncio.
+ *      Jobs que terminam nesse meio tempo entram no mesmo refresh. `orders` + `finances` viram um.
+ *   2. PASSOS SOB DEMANDA: só refresca o que o conjunto de jobs pode ter mexido (ver PASSO_POR_JOB).
+ *
+ * O preço da agregação: o refresh deixa de ser aguardado pelo job, então um worker que reinicia
+ * dentro da janela perde aquele refresh. É barato — o próximo job refaz — e nada de errado fica
+ * gravado, porque matview desatualizada é foto velha, não dado corrompido.
  */
 const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory", "returns", "ads"]);
-// Canal Mercado Livre: cache próprio (mv_ml_order_item_margin, migration 0018) e função própria.
-// Um canal nunca dispara o refresh do outro.
+// Canal Mercado Livre: cache próprio (mv_ml_order_item_margin, migration 0018).
 const ML_REFRESH_AFTER = new Set(["ml_orders", "ml_billing", "ml_items", "ml_ads"]);
 
-// Um passo por chamada (migration 0026). Antes era uma RPC só com 4 (Amazon) / 2 (ML) refreshes
-// dentro; depois do backfill de 1 ano o conjunto passou a estourar o statement timeout e o site
-// ficava com a foto antiga. Separado, um passo lento não derruba os outros e o log diz qual foi.
-// A ordem importa: mv_sale_cost (custo FIFO por venda) alimenta as duas margens.
-const REFRESH_STEPS = [
+/**
+ * Que matviews cada job pode ter invalidado. A ordem do array final é a das dependências:
+ * mv_sale_cost (custo FIFO por venda) alimenta as duas margens, então vem antes delas.
+ *
+ * `mv_ads_spend_daily` entra em `ads` E em `finances`: a view lê `ads_daily` e também
+ * `financial_events` (fee_type like '%Advertising%' / event_group 'ProductAdsPayment'), que é o
+ * fallback de quando não há Ads API. Limitá-la ao job `ads` congelaria esse fallback.
+ */
+const ORDEM_DOS_PASSOS = [
   "refresh_mv_product_unit_cost",
   "refresh_mv_sale_cost",
   "refresh_mv_order_item_margin",
+  "refresh_mv_ml_order_item_margin",
   "refresh_mv_ads_spend_daily",
-];
-const ML_REFRESH_STEPS = ["refresh_mv_sale_cost", "refresh_mv_ml_order_item_margin"];
+] as const;
 
-export async function refreshDashboard(job: string) {
-  const ml = ML_REFRESH_AFTER.has(job);
-  if (!ml && !REFRESH_AFTER.has(job)) return;
-  const steps = ml ? ML_REFRESH_STEPS : REFRESH_STEPS;
+function passosPara(jobs: Set<string>): string[] {
+  const amazon = [...jobs].some((j) => REFRESH_AFTER.has(j));
+  const ml = [...jobs].some((j) => ML_REFRESH_AFTER.has(j));
+  const passos = new Set<string>();
+  // Custo de reposição e fila FIFO: qualquer venda ou compra nova muda os dois.
+  if (amazon) passos.add("refresh_mv_product_unit_cost");
+  if (amazon || ml) passos.add("refresh_mv_sale_cost");
+  if (amazon) passos.add("refresh_mv_order_item_margin");
+  if (ml) passos.add("refresh_mv_ml_order_item_margin");
+  if (jobs.has("ads") || jobs.has("finances")) passos.add("refresh_mv_ads_spend_daily");
+  return ORDEM_DOS_PASSOS.filter((p) => passos.has(p));
+}
+
+/** Executa os passos em sequência. Um passo que falha não impede os outros: cache velho é melhor que nenhum. */
+async function executarPassos(jobs: Set<string>) {
+  const steps = passosPara(jobs);
+  if (!steps.length) return;
+  const alvo = [...jobs].join("+");
   const t0 = Date.now();
   let failed = 0;
   for (const fn of steps) {
     const t = Date.now();
     const { error } = await db().rpc(fn);
-    // Segue para o próximo passo mesmo com erro: um cache velho é melhor que quatro.
-    if (error) { failed++; log.warn({ job, fn, ms: Date.now() - t, err: error.message }, `${fn} falhou (migration 0026 aplicada?)`); }
-    else log.info({ job, fn, ms: Date.now() - t }, "cache atualizado");
+    if (error) { failed++; log.warn({ jobs: alvo, fn, ms: Date.now() - t, err: error.message }, `${fn} falhou (migration 0026 aplicada?)`); }
+    else log.info({ jobs: alvo, fn, ms: Date.now() - t }, "cache atualizado");
   }
-  if (failed) log.warn({ job, failed, steps: steps.length, ms: Date.now() - t0 }, "dashboard atualizado parcialmente");
-  else log.info({ job, ms: Date.now() - t0 }, "dashboard atualizado");
+  if (failed) log.warn({ jobs: alvo, failed, steps: steps.length, ms: Date.now() - t0 }, "dashboard atualizado parcialmente");
+  else log.info({ jobs: alvo, steps: steps.length, ms: Date.now() - t0 }, "dashboard atualizado");
+}
+
+/** Quanto tempo esperar por mais jobs antes de refrescar. Cobre o `orders` → `finances` do cron. */
+const DEBOUNCE_MS = Number(process.env.REFRESH_DEBOUNCE_MS ?? 60_000);
+
+const jobsPendentes = new Set<string>();
+let timer: NodeJS.Timeout | null = null;
+let rodando = false;
+
+/**
+ * Pede um refresh. Volta na hora: quem chama nunca espera os ~94 s.
+ * Chamado ao fim de cada job e pelo `POST /refresh` do site (vincular SKU, salvar regras).
+ */
+export function agendarRefresh(job: string) {
+  if (!REFRESH_AFTER.has(job) && !ML_REFRESH_AFTER.has(job)) return;
+  jobsPendentes.add(job);
+  if (timer) clearTimeout(timer);           // chegou outro job: espera mais um pouco e junta tudo
+  timer = setTimeout(() => { void dispararRefresh(); }, DEBOUNCE_MS);
+}
+
+async function dispararRefresh() {
+  timer = null;
+  // Já tem um rodando: os jobs ficam em jobsPendentes e entram no próximo ciclo, logo abaixo.
+  if (rodando || !jobsPendentes.size) return;
+  rodando = true;
+  try {
+    while (jobsPendentes.size) {
+      const lote = new Set(jobsPendentes);
+      jobsPendentes.clear();
+      await executarPassos(lote);
+    }
+  } catch (err) {
+    log.warn({ err: err instanceof Error ? err.message : String(err) }, "refresh falhou");
+  } finally {
+    rodando = false;
+  }
 }
 
 /**
- * Refresh pedido pelo site (POST /refresh), com coalescência.
- *
- * Vincular 12 SKUs em sequência dispararia 12 refreshes completos enfileirados. Aqui, enquanto um
- * está rodando, os pedidos que chegam viram UM único refresh extra no fim — que é o suficiente,
- * porque o refresh recalcula tudo de qualquer jeito e só o resultado final importa.
+ * Roda agora o refresh pendente e espera terminar, ignorando o debounce.
+ * Para o CLI (`npm run sync -- <job>`), onde o processo morre antes do timer disparar.
  */
-const refreshPendente = new Set<string>();
-const refreshRodando = new Set<string>();
-
-export async function agendarRefresh(job: string) {
-  if (refreshRodando.has(job)) { refreshPendente.add(job); return; }
-  refreshRodando.add(job);
-  try {
-    do {
-      refreshPendente.delete(job);
-      await refreshDashboard(job);
-    } while (refreshPendente.has(job));
-  } catch (err) {
-    log.warn({ job, err: err instanceof Error ? err.message : String(err) }, "refresh sob demanda falhou");
-  } finally {
-    refreshRodando.delete(job);
-  }
+export async function flushRefresh() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  await dispararRefresh();
 }
 
 async function notifyFailure(job: string, message: string) {

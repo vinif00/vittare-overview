@@ -131,6 +131,40 @@ custa 2 refreshes, não 12. As server actions dos dois canais chamam o worker, c
 RPC direto quando não há `WORKER_URL`. O `update` sempre commitou antes do refresh, então nenhum
 vínculo dependeu dessa espera.
 
+**Custo real do refresh, medido em produção (13/09/2026)** — o refresh **nunca** é incremental:
+`refresh materialized view` reconstrói a view inteira do zero, e `concurrently` não ajuda nisso
+(monta a versão nova completa e depois aplica a diferença: mais CPU, em troca de não travar leitura).
+
+| passo | tempo |
+|---|---|
+| `mv_product_unit_cost` | 1,5 s |
+| `mv_sale_cost` (fila FIFO dos 2 canais) | 26,6 s |
+| `mv_order_item_margin` | 47,4 s |
+| `mv_ads_spend_daily` | 18,0 s |
+| `mv_ml_order_item_margin` | 2,5 s |
+
+≈ **94 s** por refresh completo da Amazon. Note que `mv_sale_cost` e `mv_order_item_margin` **nunca
+couberam nos 8 s** — o FIFO já nasceu (0025) custando muito mais que isso, então o `mv_sale_cost`
+provavelmente jamais foi refrescado pelo worker antes da 0026. O backfill não criou o problema, só
+o tornou visível.
+
+Como `refreshDashboard` rodava ao fim de **cada** job, eram ~32 refreshes/dia ≈ 50 min de CPU
+recalculando o mesmo ano — e o ciclo `orders` → `finances` do cron disparava dois completos com
+segundos de diferença, o primeiro jogado fora. Corrigido em `lib/syncRun.ts`:
+- **agregação por tempo** (`agendarRefresh` + debounce de 60 s, `REFRESH_DEBOUNCE_MS`): jobs que
+  terminam na janela entram no mesmo refresh; `orders` + `finances` viram um só. O job não espera
+  mais o refresh — se o worker reiniciar na janela, perde-se aquele refresh e o próximo job refaz
+  (matview velha é foto antiga, nunca dado corrompido).
+- **passos sob demanda** (`passosPara`): só refresca o que aquele conjunto de jobs pode ter mexido.
+  `mv_ads_spend_daily` entra em `ads` **e** em `finances` — a view lê `ads_daily` e também
+  `financial_events` (`%Advertising%` / `ProductAdsPayment`), que é o fallback de quando não há Ads
+  API; prendê-la só ao job `ads` congelaria esse fallback.
+- `flushRefresh()` força e aguarda, para o CLI (`npm run sync`), cujo processo morreria antes do timer.
+
+Se um dia isso voltar a doer, o passo seguinte é materialização **incremental** (atualizar só os
+dias tocados, virando tabela com merge em vez de matview). É reescrita séria e o FIFO complica:
+mexer num lote antigo muda o custo de tudo que vem depois dele.
+
 ### O que falta aplicar (nesta ordem)
 1. `0027_retencao_de_payloads.sql` + o `VACUUM FULL` manual do rodapé (com o cron pausado). **Prazo.**
 2. `0028_sku_sem_anuncio.sql` → depois conferir `v_sku_sem_vinculo` e vincular à mão em Configurações.
