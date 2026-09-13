@@ -37,6 +37,10 @@ const schema = z.object({
 
   TELEGRAM_BOT_TOKEN: z.string().optional(),
   TELEGRAM_CHAT_ID: z.string().optional(),
+
+  // Briefing analítico no Telegram (jobs `briefing` e `alerts`). Sem a chave, o briefing avisa e
+  // não envia; os alertas determinísticos funcionam só com o Telegram configurado.
+  ANTHROPIC_API_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -59,6 +63,18 @@ export function env(): Env {
 export function adsConfigured(): boolean {
   const e = env();
   return !!(e.ADS_CLIENT_ID && e.ADS_CLIENT_SECRET && e.ADS_REFRESH_TOKEN && e.ADS_PROFILE_ID);
+}
+
+/** Bot do Telegram configurado? (usado pelo cron; o envio em si está em lib/telegram.ts) */
+export function telegramConfiguredEnv(): boolean {
+  const e = env();
+  return !!(e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID);
+}
+
+/** Briefing com IA ligado? Precisa da chave da Anthropic e do Telegram. */
+export function briefingConfigured(): boolean {
+  const e = env();
+  return !!(e.ANTHROPIC_API_KEY && e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID);
 }
 
 /** Canal Mercado Livre ligado? Sem isso, nenhum job/cron do ML existe (produção segue só com a Amazon). */

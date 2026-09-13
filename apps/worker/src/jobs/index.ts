@@ -13,6 +13,8 @@ import { syncMlStock } from "./mlStock.js";
 import { syncMlBilling } from "./mlBilling.js";
 import { syncMlVisits } from "./mlVisits.js";
 import { syncMlAds } from "./mlAds.js";
+import { syncBriefing, syncBriefingSemanal } from "./briefing.js";
+import { syncAlerts } from "./alerts.js";
 import { mlConfigured } from "../lib/env.js";
 
 export const JOBS = {
@@ -32,6 +34,9 @@ export const JOBS = {
   ml_billing: syncMlBilling,
   ml_visits: syncMlVisits,
   ml_ads: syncMlAds,
+  alerts: syncAlerts,
+  briefing: syncBriefing,
+  briefing_semanal: syncBriefingSemanal,
 } as const;
 export type JobName = keyof typeof JOBS;
 

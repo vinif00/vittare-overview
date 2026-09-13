@@ -6,7 +6,7 @@
  */
 import http from "node:http";
 import cron from "node-cron";
-import { env, mlConfigured } from "./lib/env.js";
+import { env, mlConfigured, telegramConfiguredEnv } from "./lib/env.js";
 import { log } from "./lib/logger.js";
 import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
 import { setPrice } from "./lib/pricing.js";
@@ -24,7 +24,14 @@ cron.schedule("0 6 * * *", () => runJobSafe("traffic"), { timezone: tz });
 cron.schedule("0 7 * * *", () => runJobSafe("ads"), { timezone: tz });
 cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
 cron.schedule("30 6 * * *", () => runJobSafe("returns"), { timezone: tz });
-// TODO(Fase 5): "0 8 * * *" → resumo diário por Telegram/e-mail (vendas por item + estoque crítico)
+// Telegram: alertas duros (SQL) e briefing analítico (Claude). Só com o bot configurado.
+if (telegramConfiguredEnv()) {
+  cron.schedule("0 7 * * *", () => runJobSafe("briefing"), { timezone: tz });
+  cron.schedule("30 8 * * *", () => runJobSafe("alerts"), { timezone: tz });
+  cron.schedule("30 18 * * *", () => runJobSafe("alerts"), { timezone: tz });
+  cron.schedule("0 9 * * 0", () => runJobSafe("briefing_semanal"), { timezone: tz });
+  log.info({ tz }, "cron do Telegram agendado: briefing 07:00 | alertas 08:30 e 18:30 | análise semanal domingo 09:00");
+}
 
 log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | listings+fees 05:00 | traffic 06:00 | returns 06:30 | ads 07:00 | pricing :15");
 
