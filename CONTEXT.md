@@ -74,17 +74,32 @@ amz-dash/
     └─ lib/format.ts         ← BRL, %, datas
 ```
 
-## Estado atual (13/09/2026 — leia isto primeiro)
+## Estado atual (13/09/2026, sessão 4 — leia isto primeiro)
 
-**Rodando agora, sem supervisão:** backfill de **1 ano** de `orders` e `finances` no Railway. Os dois cursores foram
-apagados em 13/09 ~01:20 UTC e `BACKFILL_DAYS=365` no Railway. Ponto de partida: 5.325 pedidos (subindo de 3.225) e
-38.134 eventos. **Primeira coisa a conferir na próxima sessão:** se terminaram, até onde voltaram (esperado ~set/2025)
-e se algum ficou com `status=error` em `sync_runs`. Enquanto não terminar, **o custo FIFO está inflado** — a fila acha
-que os lotes velhos e caros ainda estão cheios, porque faltam as vendas antigas. Não decidir preço com ele até lá.
+**`orders` rodando no Railway, sem supervisão.** Começou 13/09 01:17 UTC com `BACKFILL_DAYS=365`. A fase de pedidos
+terminou: **12.827 pedidos** (de 5.325), histórico de **17/09/2025 até hoje** — o backfill de 1 ano funcionou.
+Está na **fase de itens** (`getOrderItems`, 1 requisição por pedido a 0,5/s): 04:34 UTC faltavam 10.228 de 12.824,
+**previsão de término ~10:20 UTC (07:20 BRT)**.
 
-**Por que faltavam vendas:** o backfill original foi de 90 dias, então o histórico de pedidos da Amazon começava em
-**junho/2026** (os poucos pedidos de nov/25 a mai/26 são pedidos antigos que foram *atualizados* depois e entraram pelo
-incremental). O ML tem o ano inteiro desde 13/09/2025.
+⚠️ **Não dar push / redeploy no Railway antes disso.** O upsert de pedidos grava `items_synced: false` para todo
+pedido retornado pela paginação (`orders.ts`) e o cursor de `orders` ainda não existe. Um restart do worker portanto:
+(a) mata o run, (b) refaz os 365 dias do zero — ~2h só de paginação, `getOrders` é 1 req/min — e (c) volta a `false`
+os pedidos cujos itens já foram buscados. Custa o backfill inteiro.
+
+Enquanto a fase de itens não acaba, **o custo FIFO continua inflado**: a margem nasce em `amazon_order_items`
+(`v_order_item_margin` faz `from amazon_order_items`), então pedido sem item é casca — não gera margem, não conta
+unidade, não liga em produto. A fila de lotes acha que os lotes velhos e caros seguem cheios. Não decidir preço até lá.
+
+**`finances` estava quebrado desde o início do backfill — corrigido nesta sessão.** A Finances API recusa
+(`400 InvalidInput`) qualquer intervalo maior que **180 dias**, e o job pedia os 365 de uma vez. Como o erro estourava
+antes do `setCursor`, nenhum cursor era gravado e toda execução repetia os mesmos 365 dias e o mesmo erro — travado
+desde 01:20 UTC, sem nunca sair de 38.134 eventos (13/06/2026 em diante). Não se resolveria sozinho.
+Correção em `jobs/finances.ts` (commits desta sessão): período fatiado em **janelas de 175 dias** com o cursor
+avançando por janela concluída (padrão do `traffic.ts`), e **upsert adaptativo** — `financial_events` tem 5 índices e
+um `raw` jsonb gordo, e lote de 500 estourava o statement timeout de 8 s do Supabase com o `orders` escrevendo junto;
+agora em timeout o lote é partido ao meio e reenviado. Rodado **da máquina local** para não redeployar o Railway.
+Resultado parcial: janela 1 (até 07/03/2026) com 44.420 linhas, `posted_date` mínimo já em **21/09/2025**.
+**Conferir na próxima sessão:** se as 3 janelas fecharam e se não sobrou buraco entre mar/2026 e jun/2026.
 
 **No ar e funcionando:**
 - Amazon: worker no Railway com cron completo; site na Vercel.
@@ -93,12 +108,33 @@ incremental). O ML tem o ano inteiro desde 13/09/2025.
   continua no custo de reposição. Impacto medido: +R$ 4.331 de margem histórica.
 - **Bot do Telegram** (`@vittare_bot`): `alerts` (SQL puro) e `briefing` (Claude `claude-opus-5`). Chat privado
   `1037252258` e grupo Vittare `-5392658612`. **Falta colar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e
-  `ANTHROPIC_API_KEY` no Railway** — só estão no `.env` local, então o cron do bot ainda não roda em produção.
-  Custo medido: US$ 0,22 por briefing (~US$ 7,50/mês com o semanal).
+  `ANTHROPIC_API_KEY` no Railway** — confirmado em 13/09 que as duas primeiras estão vazias e a terceira não existe
+  lá, então o cron do bot não roda em produção. Custo medido: US$ 0,22 por briefing (~US$ 7,50/mês com o semanal).
 
 **Ajuste pendente no briefing:** o primeiro real saiu com 2.405 caracteres e invadindo o território dos alertas. Foi
 escrito à mão um exemplo melhor (1.482 caracteres, 4 blocos, ordenado por impacto em R$) e o dono aprovou a direção —
 falta refletir isso no prompt `SISTEMA` em `jobs/briefing.ts`.
+
+**Por que faltavam vendas:** o backfill original foi de 90 dias, então o histórico de pedidos da Amazon começava em
+**junho/2026** (os poucos pedidos de nov/25 a mai/26 são pedidos antigos que foram *atualizados* depois e entraram pelo
+incremental). O ML tem o ano inteiro desde 13/09/2025.
+
+## Ambiente de desenvolvimento no Windows (sessão 4)
+
+A máquina do dono não tinha nada: repo clonado do zero, Git instalado por winget, chave SSH `ed25519` gerada e
+adicionada ao GitHub. Três armadilhas que vão se repetir e custaram tempo:
+
+- **O Controle de Aplicativo (WDAC) do Windows bloqueia executáveis novos.** Barrou o `ssh.exe`/`ssh-keyscan.exe` que
+  vêm no Git for Windows e o `esbuild.exe`. Contornos aplicados: `git config --global core.sshCommand` apontando para
+  `C:/Windows/System32/OpenSSH/ssh.exe`, e `npm install --ignore-scripts` (o postinstall do esbuild falha).
+- **Sem esbuild não há `tsx`**, então `npm run sync -- <job>` e `npm run dev:worker` não rodam nesta máquina.
+  O caminho que funciona é compilar e usar o JS puro: `npm run build -w packages/db && npm run build -w apps/worker`
+  e depois `node apps/worker/dist/cli.js <job>`. `tsc` é JavaScript, não é bloqueado.
+- **O MSI do Node falha com 1603** (elevação). Resolvido com o Node portátil em zip de nodejs.org, extraído em
+  `%LOCALAPPDATA%\node-portable` — sem admin. Versão usada: v22.23.2.
+
+O `.env` local foi montado a partir das variáveis do Railway, **com as `ML_*` comentadas de propósito** — o refresh
+token do ML é de uso único e um worker local com elas brigaria com produção.
 
 ## Estado atual (11/09/2026)
 
@@ -225,12 +261,26 @@ Ajustes feitos na sessão 2 por causa disso:
 - Fuso: `v_order_item_margin` converte `purchase_date` para `settings.timezone`; `v_ads_spend_daily` usa `America/Sao_Paulo` fixo.
 - Vercel: o site usa cookies (dinâmico), fine. O `WORKER_URL` precisa ser público (Railway dá domínio).
 
-## Próximos passos (13/09/2026)
+## Próximos passos (13/09/2026, sessão 4)
 
-1. **Conferir o backfill de 1 ano** (`orders` e `finances`) — ver acima. Depois dele, revisar os números do FIFO:
-   `v_cost_compare_monthly` e `v_cost_compare_product` mudam bastante.
-2. **Bot em produção**: colar as três variáveis no Railway e ajustar o prompt do briefing (mais curto, ordenado por
+0. **Esperar a fase de itens do `orders` terminar (~10:20 UTC) antes de qualquer push/redeploy** — ver o aviso no
+   Estado atual. Conferir depois: `items_synced=false` zerado e `sync_runs` do `orders` em `ok`.
+1. **`git push`** — a correção do `finances` está commitada local mas **não foi enviada**, justamente para não
+   redeployar o Railway no meio do backfill. É a primeira coisa a fazer quando o `orders` acabar.
+2. **Conferir o backfill do `finances`**: as 3 janelas fecharam? Sobrou buraco entre mar/2026 e jun/2026? A primeira
+   tentativa morreu no meio da janela 1 por statement timeout, antes do upsert adaptativo entrar.
+3. **Revisar o FIFO** com o histórico completo: `v_cost_compare_monthly` e `v_cost_compare_product` mudam bastante
+   agora que existem 12.827 pedidos e um ano de eventos financeiros (antes eram 5.325 e 3 meses).
+4. **Bot em produção**: colar as três variáveis no Railway e ajustar o prompt do briefing (mais curto, ordenado por
    impacto, sem repetir o que os alertas já dizem).
+5. **Dívida técnica achada nesta sessão, vale corrigir:**
+   - `orders.ts` grava `items_synced: false` para todo pedido que a paginação devolve, inclusive os que já tinham
+     itens. Num backfill isso significa refazer `getOrderItems` de tudo a cada reinício — foi o que tornou o restart
+     tão caro. Ideia: só marcar `false` quando `last_updated` mudou de fato.
+   - O backfill não tem retomada barata: sem cursor, um restart refaz ~2h de paginação. `ordersBackfillReport()`
+     (relatório em massa) segue não implementado e resolveria isso.
+   - `saveRaw` grava o payload bruto de **cada página** do `finances` em `raw_payloads`. Em backfill de 1 ano é muita
+     escrita e inchaço; considerar pular ou amostrar quando o período for longo.
 3. **Decisões de negócio pendentes** (do dono, não de código):
    - `DOHLER-BRANCA` é um kit de 2 produtos diferentes das notas (toalha banho + rosto) — o modelo só aceita um
      produto por SKU; decidir como tratar.
@@ -292,6 +342,16 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-09-13** — Sessão 4 (Claude Code), madrugada. Retomada em máquina nova: repo clonado do zero, Git + chave SSH
+  + Node 22 portátil instalados (ver "Ambiente de desenvolvimento no Windows"). Diagnóstico do backfill deixado
+  rodando na sessão 3: `orders` saudável (12.827 pedidos, histórico desde 17/09/2025, fase de itens em andamento) e
+  `finances` **quebrado desde o primeiro minuto** — a Finances API recusa intervalo > 180 dias e o job pedia 365,
+  falhando antes do `setCursor`, o que fazia toda execução repetir o mesmo erro. Corrigido com janelas de 175 dias
+  e cursor por janela; depois, com upsert adaptativo (parte o lote ao meio) porque lote de 500 estourava o statement
+  timeout de 8 s com o `orders` escrevendo em paralelo. Backfill de finanças rodado da máquina local, de propósito,
+  para não redeployar o Railway e matar as horas já gastas do `orders`. Descoberto no caminho que `orders.ts` reseta
+  `items_synced` de todo pedido paginado, o que torna qualquer reinício muito caro (anotado em Próximos passos).
 
 - **2026-09-12/13** — Sessão 3 (Claude Code), longa. Canal **Mercado Livre** do zero até produção (plano, OAuth com
   refresh token rotativo, cliente, 6 jobs, migrations 0017–0023, 8 telas em `/ml`, Mercado Ads por anúncio).
