@@ -20,11 +20,13 @@ import { spRequest } from "../spapi/client.js";
 import { db } from "../lib/supabase.js";
 import { env } from "../lib/env.js";
 import { runJob, saveRaw } from "../lib/syncRun.js";
-import { num, stableId, chunk } from "../lib/util.js";
+import { num, stableId, chunk, sleep } from "../lib/util.js";
 import { log } from "../lib/logger.js";
 
 /** Teto da Amazon é 180 dias; folga para o relógio e para o −1 dia do reprocesso. */
 const MAX_WINDOW_DAYS = 175;
+/** financial_events tem 5 índices e um `raw` jsonb gordo: lote grande estoura o statement timeout do Supabase. */
+const UPSERT_CHUNK = 200;
 
 interface Money { CurrencyCode?: string; CurrencyAmount?: number }
 interface Charge { ChargeType?: string; ChargeAmount?: Money }
@@ -181,8 +183,30 @@ async function flush(rows: Row[]) {
   // dedupe por event_id dentro do lote (upsert não aceita duplicata no mesmo statement)
   const seen = new Map<string, Row>();
   for (const r of rows) seen.set(r.event_id, r);
-  for (const part of chunk([...seen.values()], 500)) {
-    const { error } = await db().from("financial_events").upsert(part, { onConflict: "tenant_id,event_id" });
-    if (error) throw new Error(`upsert financial_events: ${error.message}`);
+  for (const part of chunk([...seen.values()], UPSERT_CHUNK)) await upsertChunk(part);
+}
+
+/**
+ * Upsert tolerante ao statement timeout do Supabase (8 s).
+ * Durante um backfill grande — ainda mais com o job de orders escrevendo em paralelo —
+ * um lote pode passar do limite. Em vez de derrubar o job (e perder a janela inteira),
+ * espera e reenvia partido ao meio, que é o que efetivamente faz o statement caber.
+ */
+async function upsertChunk(part: Row[], attempt = 0): Promise<void> {
+  const { error } = await db().from("financial_events").upsert(part, { onConflict: "tenant_id,event_id" });
+  if (!error) return;
+
+  const timeout = /statement timeout|57014/i.test(error.message);
+  if (!timeout || attempt >= 5) throw new Error(`upsert financial_events: ${error.message}`);
+
+  await sleep(1000 * 2 ** attempt);
+  if (part.length > 25) {
+    const mid = Math.ceil(part.length / 2);
+    log.warn({ de: part.length, para: mid, attempt }, "finances: timeout no upsert, partindo o lote");
+    await upsertChunk(part.slice(0, mid), attempt + 1);
+    await upsertChunk(part.slice(mid), attempt + 1);
+  } else {
+    log.warn({ linhas: part.length, attempt }, "finances: timeout em lote pequeno, so reenviando");
+    await upsertChunk(part, attempt + 1);
   }
 }
