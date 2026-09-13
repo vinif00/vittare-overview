@@ -371,7 +371,62 @@ e **a tela de Conversas antes do primeiro disparo** (§7 — sem ela ninguém v�
 Objetivo: toda manhã, uma lista de produtos com potencial, **com a marca identificada**, nos dois
 marketplaces, já descontado o que você vende.
 
-### T0 · Teste de cobertura do Keepa (antes de qualquer código)
+### T0 · Teste de cobertura do Keepa — ✅ FEITO em 13/09/2026, APROVADO
+
+Rodado contra a conta real, `domain 12`, custo ~19 tokens. **A cobertura no Brasil é boa** e o meu
+receio do §4.1 não se confirmou — a Fase 1 nasce com **Amazon + ML**.
+
+Gabarito: 8 ASINs que o dono vende, escolhidos do `sku_map`. **8 de 8 encontrados**, todos com
+histórico de preço e **todos com marca preenchida** — que é a peça de que a Fase 2 depende.
+
+```
+B0CHN8H4QQ  6 categorias  4.493 pts de histórico  marca=Dellamed    monthlySold=50
+B099XBH72R  2 categorias  5.493 pts               marca=BIC.        monthlySold=100
+B0CGSMPW4J  2 categorias  5.700 pts               marca=BUBA        monthlySold=300
+B099P3HDTG  5 categorias  6.027 pts               marca=CLINK       monthlySold=50
+B0CH92Y1JQ  2 categorias  4.849 pts               marca=Hidrolight
+B0CKLWKWSB  2 categorias    407 pts               marca=SUPERMEDY
+B0CSPBK8DB  2 categorias  5.040 pts               marca=BUBA
+B0HHBZPDZR  sem rank         1 pt                 marca=Genérico   ← anúncio novo/fraco
+```
+
+Três achados que melhoram o plano:
+
+1. **O histórico é profundo, não raso** — 4.000 a 6.000 pontos de série de rank, anos de dados. Era
+   exatamente o risco que eu levantei e ele não existe neste nicho.
+2. **`monthlySold` vem preenchido** (50, 100, 300). Esse é o "comprado no mês passado" **da própria
+   Amazon** — dado real, não estimativa do Keepa. É um sinal muito melhor que estimativa para o
+   `opportunity_score` do T5; quando existir, use-o e marque como medido.
+3. **Marca vem limpa** ("Dellamed", "BUBA", "Hidrolight"), bem melhor que o JoomPulse, onde
+   apareceram `DELLAMEDD800PARAPORTATIL` e afins. O T4 continua necessário para o lado ML e para
+   casar as duas fontes (`BIC.` com ponto, `Genérico` como marca).
+
+**Product Finder funciona no BR:** devolveu 50 ASINs num filtro por faixa de preço e rank.
+
+### ⚠️ O gargalo real não era cobertura: é a taxa de tokens
+
+A conta está em **1 token/minuto** (`refillRate=1`), com bucket de 60 e expiração em 60 min. Ou
+seja: **60 tokens disponíveis por vez, 1.440 por dia** se consumidos continuamente.
+
+Traduzindo para o T3, com os custos do §4.1:
+
+| Varredura | Custo | Tempo a 1 token/min |
+|---|---|---|
+| 200 produtos/dia | ~210 tokens | 3,5 h |
+| 500 produtos/dia | ~510 tokens | 8,5 h |
+| 1.000 produtos/dia | ~1.020 tokens | **17 h** — não cabe com folga |
+
+**Consequências de desenho, não opcionais:**
+
+- O `srcDiscover.ts` **não pode varrer em rajada**. Tem de ser um consumidor contínuo e paciente,
+  guiado por `tokensLeft`/`refillIn` da própria resposta — mais perto do `getOrders` (1 req/min) do
+  que dos outros jobs. O token bucket do T2 deixa de ser boa prática e vira requisito.
+- Com o plano atual, **200–300 produtos novos por dia** é o alvo realista. Ainda são ~6.000/mês,
+  o que é bastante para um funil que depois passa por aprovação humana.
+- Se quiser varrer mais, é questão de subir o plano do Keepa — decisão de custo, não de arquitetura.
+  O código não muda; o job simplesmente anda mais rápido.
+
+### T0 · Teste de cobertura do Keepa (procedimento, para repetir)
 
 Script avulso, não job. Com a chave, rodar um Product Finder em saúde/ortopedia no `domain 12` e
 conferir contra o que você **sabe**: seus ASINs aparecem? seus concorrentes conhecidos aparecem?
@@ -499,7 +554,7 @@ enquanto o código anda.
 
 | # | O que | Onde | Bloqueia |
 |---|---|---|---|
-| 1 | **Chave da API do Keepa** + plano contratado (tokens/minuto) | `KEEPA_API_KEY` no `.env` local e no Railway | **T0 e T2.** Sem ela não dá nem para testar cobertura |
+| 1 | ~~Chave da API do Keepa~~ ✅ **feito** — está no `.env` local. **Falta copiar para o Railway** | `KEEPA_API_KEY` no Railway | T3, quando o job subir. Conta em **1 token/min** — ver o gargalo no §9.1 |
 | 2 | **Como o worker fala com o JoomPulse.** Se o MCP for remoto: URL do servidor + credencial. Se não for: confirmar e seguir com cache materializado | `JOOMPULSE_MCP_URL` / `JOOMPULSE_MCP_TOKEN`, ou nada | **T3, metade ML.** Ver §4 |
 | 3 | **`ANTHROPIC_API_KEY`** no Railway | Railway | **T4** (normalização de marca). *Já era pendência do bot do Telegram — a mesma chave serve para os dois* |
 | 4 | Categorias e filtros iniciais | `settings`, via tela | Não — os defaults do §11.1 servem para a primeira lista |
@@ -546,7 +601,8 @@ São as do §11, com o grau de urgência:
 
 | Decisão | Quando trava |
 |---|---|
-| Resultado do teste de cobertura do Keepa (T0) | **Antes do T3** — define se a Amazon entra na Fase 1 |
+| ~~Teste de cobertura do Keepa (T0)~~ | ✅ **resolvido em 13/09: aprovado.** Amazon entra na Fase 1 |
+| **Subir o plano do Keepa?** 1 token/min limita a ~250 produtos/dia | Antes de dimensionar o T3 — é decisão de custo, o código é o mesmo |
 | MCP remoto ou cache materializado | **Antes do T3** |
 | Volume diário de abordagem | Só na Fase 3 |
 | Até onde a IA fala sozinha (minha recomendação: §6.3) | Só na Fase 3 |
