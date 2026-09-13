@@ -50,14 +50,22 @@ grant select, insert, update, delete on product_aliases to authenticated, servic
 -- STABLE (lê tabela), não IMMUTABLE — por isso não serve para índice funcional, só para views.
 -- Resolve UM nível: quem cadastra por `add_product_alias()` já resolve o canônico antes de gravar,
 -- então correntes (A→B→C) não se formam.
+--
+-- ⚠️ Os nomes são QUALIFICADOS com `public.` de propósito. Sem isso, a função funciona quando
+-- chamada direto, mas quebra com `ERROR: 42P01: relation "product_aliases" does not exist` ao ser
+-- inlined dentro das funções de refresh da 0026 — que são SECURITY DEFINER com
+-- `set search_path = public` e resolvem os nomes do corpo inlined em outro contexto.
+-- Aconteceu em 13/09: as views passaram a depender da tabela e TODO refresh parou, o que trava o
+-- dashboard inteiro. Regra para as próximas: função consumida por view materializada qualifica
+-- sempre o schema.
 
 create or replace function public.resolve_product_id(pid text)
 returns text
 language sql stable
 as $$
   select coalesce(
-    (select a.canonical_product_id from product_aliases a
-      where a.alias_product_id = pid and a.tenant_id = default_tenant_id()),
+    (select a.canonical_product_id from public.product_aliases a
+      where a.alias_product_id = pid and a.tenant_id = public.default_tenant_id()),
     pid
   )
 $$;
