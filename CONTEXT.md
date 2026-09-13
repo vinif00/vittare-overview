@@ -74,6 +74,32 @@ amz-dash/
     └─ lib/format.ts         ← BRL, %, datas
 ```
 
+## Estado atual (13/09/2026 — leia isto primeiro)
+
+**Rodando agora, sem supervisão:** backfill de **1 ano** de `orders` e `finances` no Railway. Os dois cursores foram
+apagados em 13/09 ~01:20 UTC e `BACKFILL_DAYS=365` no Railway. Ponto de partida: 5.325 pedidos (subindo de 3.225) e
+38.134 eventos. **Primeira coisa a conferir na próxima sessão:** se terminaram, até onde voltaram (esperado ~set/2025)
+e se algum ficou com `status=error` em `sync_runs`. Enquanto não terminar, **o custo FIFO está inflado** — a fila acha
+que os lotes velhos e caros ainda estão cheios, porque faltam as vendas antigas. Não decidir preço com ele até lá.
+
+**Por que faltavam vendas:** o backfill original foi de 90 dias, então o histórico de pedidos da Amazon começava em
+**junho/2026** (os poucos pedidos de nov/25 a mai/26 são pedidos antigos que foram *atualizados* depois e entraram pelo
+incremental). O ML tem o ano inteiro desde 13/09/2025.
+
+**No ar e funcionando:**
+- Amazon: worker no Railway com cron completo; site na Vercel.
+- **Mercado Livre**: canal inteiro em produção (migrations 0017–0023 aplicadas), telas em `/ml`, jobs no cron.
+- **FIFO** (0024/0025 aplicadas): margem dos dois canais usa o custo do lote consumido; a coluna "Custo" das telas
+  continua no custo de reposição. Impacto medido: +R$ 4.331 de margem histórica.
+- **Bot do Telegram** (`@vittare_bot`): `alerts` (SQL puro) e `briefing` (Claude `claude-opus-5`). Chat privado
+  `1037252258` e grupo Vittare `-5392658612`. **Falta colar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e
+  `ANTHROPIC_API_KEY` no Railway** — só estão no `.env` local, então o cron do bot ainda não roda em produção.
+  Custo medido: US$ 0,22 por briefing (~US$ 7,50/mês com o semanal).
+
+**Ajuste pendente no briefing:** o primeiro real saiu com 2.405 caracteres e invadindo o território dos alertas. Foi
+escrito à mão um exemplo melhor (1.482 caracteres, 4 blocos, ordenado por impacto em R$) e o dono aprovou a direção —
+falta refletir isso no prompt `SISTEMA` em `jobs/briefing.ts`.
+
 ## Estado atual (11/09/2026)
 
 **Feito e compilando** (`npm run typecheck` e `next build` passam):
@@ -199,7 +225,27 @@ Ajustes feitos na sessão 2 por causa disso:
 - Fuso: `v_order_item_margin` converte `purchase_date` para `settings.timezone`; `v_ads_spend_daily` usa `America/Sao_Paulo` fixo.
 - Vercel: o site usa cookies (dinâmico), fine. O `WORKER_URL` precisa ser público (Railway dá domínio).
 
-## Próximos passos (em ordem)
+## Próximos passos (13/09/2026)
+
+1. **Conferir o backfill de 1 ano** (`orders` e `finances`) — ver acima. Depois dele, revisar os números do FIFO:
+   `v_cost_compare_monthly` e `v_cost_compare_product` mudam bastante.
+2. **Bot em produção**: colar as três variáveis no Railway e ajustar o prompt do briefing (mais curto, ordenado por
+   impacto, sem repetir o que os alertas já dizem).
+3. **Decisões de negócio pendentes** (do dono, não de código):
+   - `DOHLER-BRANCA` é um kit de 2 produtos diferentes das notas (toalha banho + rosto) — o modelo só aceita um
+     produto por SKU; decidir como tratar.
+   - R$ 95.996 em 54 produtos comprados e nunca vinculados a anúncio (Almofada Shiatsu R$ 25.365, Banco de banho
+     R$ 11.584, Tapete Baby R$ 10.014, Bento Box R$ 9.804). Vendem em outro canal ou é capital parado?
+   - Produtos vendendo no prejuízo: `coccix-supermedy` (−R$ 199 em 30 un, buy box 73% → faltam R$ 6,65/un),
+     `MBA024-VIT` (−R$ 214,99), `MARTELOBUCK-ML` (prejuízo em toda venda), Tipoia Velpeau M no ML (ACOS 103%).
+   - `SHIAFOOT-VIT`: 1.344 unidades compradas contra 165 vendidas; taxa de devolução ~10% (4 de 5 devoluções não
+     voltaram vendáveis, motivo `QUALITY_UNACCEPTABLE`/`DEFECTIVE`). Investigar a causa das devoluções vale mais
+     que mexer no preço.
+4. **Devoluções**: hoje só a Amazon tem regra (0013). Verificar se ~10% é padrão da conta — se for, muda a margem de
+   tudo, e hoje o reembolso aparece diluído no dia em que cai.
+5. Fase E do ML (webhooks) e backfill de `returns`/`traffic` além das janelas atuais: não iniciados.
+
+## Próximos passos antigos (sessões 1 e 2)
 
 1. **Aplicar `0016_bonificacao_vinculada.sql` no SQL Editor** (nota só de bonificação junta-se à compra do mesmo produto/fornecedor em ±30 dias). 0005–0015 aplicadas.
 2. ~~Preencher `.env` → rodar migrations 0001–0004~~ feito.
@@ -246,6 +292,16 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-09-12/13** — Sessão 3 (Claude Code), longa. Canal **Mercado Livre** do zero até produção (plano, OAuth com
+  refresh token rotativo, cliente, 6 jobs, migrations 0017–0023, 8 telas em `/ml`, Mercado Ads por anúncio).
+  **Custo histórico FIFO** (0024/0025) com fila única por EAN consumida pelos dois canais. **Bot do Telegram** com
+  alertas em SQL e briefing escrito por Claude. Correções de margem no ML achadas investigando dias negativos:
+  frete do comprador é receita (0020), acréscimo de parcelamento também (0022), dia sem venda sumia do P&L (0022),
+  custo sobrevive à variação removida (0021). Dois vínculos anúncio→produto trocados foram corrigidos
+  (`MBA024-VIT` apontava para o fornecedor errado; as duas variações do estetoscópio para a cor mais barata),
+  escondendo R$ 1.858 de custo. Descoberto que o histórico de pedidos da Amazon só ia até junho/2026 → backfill de
+  1 ano disparado no fim da sessão.
 
 - **2026-09-11** — Sessão 1 (Claude): plano, schema, views, RLS, worker completo (exceto Ads), site com 7 telas, build OK. Ponte com `itens_nfe` definida. Custo por estoque (0004). SQL validado só sintaticamente (pglast). Nada executado contra APIs reais.
 - **2026-09-11** — Sessão 2 (Claude Code, terminal): primeira execução real. Build do `@amz/db`, `.env` do worker e `.env.local` do site preenchidos, `SYNC_SECRET` gerado. listings/inventory OK; orders/finances rodando; traffic parcial (quota). Retry 429 mais paciente, cursor por janela (traffic) e cursor antecipado + retomada de itens (orders). Site rodando em `http://localhost:3000`.
