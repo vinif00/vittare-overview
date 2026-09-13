@@ -13,11 +13,10 @@ const items = [
   { href: "/configuracoes", label: "Configurações" },
 ];
 
-// Link para o painel do Mercado Livre. Só aparece com NEXT_PUBLIC_ML_ENABLED=true — em produção
-// a variável não existe, então o menu da Amazon fica exatamente como sempre foi.
-const mlEnabled = process.env.NEXT_PUBLIC_ML_ENABLED === "true";
-
-export function Nav() {
+// Link para o painel do Mercado Livre. A flag é lida no SERVIDOR (layout) e chega por prop:
+// `process.env.NEXT_PUBLIC_*` num client component é congelado no build, e mudar a variável na
+// Vercel não teria efeito sem rebuild. Lida no servidor, vale na hora.
+export function Nav({ mlEnabled = false }: { mlEnabled?: boolean }) {
   const path = usePathname();
   return (
     <nav aria-label="Principal" className="md:w-52 md:shrink-0 md:border-r md:border-line md:min-h-dvh md:py-6 md:px-3
