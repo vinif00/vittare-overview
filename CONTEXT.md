@@ -14,6 +14,15 @@ porque existe a intenção de vender o produto no futuro.
 
 Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
 
+Planos de frentes novas: `docs/PLANO_MERCADO_LIVRE.md` (feito, em produção) e
+**`docs/PLANO_SOURCING.md`** (13/09/2026, **não iniciado**) — buscador de produtos + prospecção
+automática de fornecedores: Keepa (Amazon) e JoomPulse (ML/Shopee) para descobrir produto, marca e
+concorrência; web search para achar o fornecedor; WhatsApp Cloud API / e-mail para abordar; leitura
+de catálogo PDF/Excel; margem pelas views que já existem; sugestão no Telegram. O plano traz a
+validação já feita contra o JoomPulse (consultas reais), o desenho em 7 estágios, o schema `src_*`,
+as regras de segurança do WhatsApp (o número é o ativo em risco) e o limite duro de que **a IA não
+negocia**. Leia antes de escrever qualquer linha dessa frente.
+
 ## Decisões de arquitetura (não reabrir sem motivo forte)
 
 | Decisão | Motivo |
