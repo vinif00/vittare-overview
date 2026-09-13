@@ -98,8 +98,17 @@ Correção em `jobs/finances.ts` (commits desta sessão): período fatiado em **
 avançando por janela concluída (padrão do `traffic.ts`), e **upsert adaptativo** — `financial_events` tem 5 índices e
 um `raw` jsonb gordo, e lote de 500 estourava o statement timeout de 8 s do Supabase com o `orders` escrevendo junto;
 agora em timeout o lote é partido ao meio e reenviado. Rodado **da máquina local** para não redeployar o Railway.
-Resultado parcial: janela 1 (até 07/03/2026) com 44.420 linhas, `posted_date` mínimo já em **21/09/2025**.
-**Conferir na próxima sessão:** se as 3 janelas fecharam e se não sobrou buraco entre mar/2026 e jun/2026.
+
+**Backfill do `finances` CONCLUÍDO** (13/09 04:38 UTC, 12 min, `job ok`, 141.160 linhas gravadas): as 3 janelas
+fecharam (até 07/03, até 29/08, até 13/09) e a distribuição mensal foi conferida — **contínua, sem buraco**, de
+375 eventos em set/2025 (parcial, 1º evento em 21/09) a ~20,9 mil no pico de abr/2026. Total ~139.657 eventos contra
+38.134 antes. Cursor em `2026-09-13T04:23:49Z`. Efeito colateral bom: **o `finances` do Railway se destravou sozinho**
+mesmo sem o push — com cursor, a janela do incremental é de ~1 dia e cabe nos 180 até com o código antigo.
+
+⚠️ O `refresh_dashboard()` no fim do job **falhou por statement timeout** (banco sob carga do `orders`), então as
+matviews de margem/custo/ads seguem desatualizadas e o site mostra números velhos. O `orders` chama o refresh ao
+terminar (`lib/syncRun.ts`) e deve resolver. **Se falhar lá também, aí é problema de verdade** — o refresh das três
+matviews não cabe mais em 8 s e precisa virar refresh incremental ou rodar fora do job.
 
 **No ar e funcionando:**
 - Amazon: worker no Railway com cron completo; site na Vercel.
