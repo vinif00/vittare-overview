@@ -173,7 +173,10 @@ dias tocados, virando tabela com merge em vez de matview). É reescrita séria e
 mexer num lote antigo muda o custo de tudo que vem depois dele.
 
 ### O que falta aplicar
-~~0026~~, ~~0027 + `VACUUM FULL`~~, ~~0028 + vínculos~~, ~~0029~~ — **todas aplicadas em 13/09.**
+~~0026~~, ~~0027 + `VACUUM FULL`~~, ~~0028 + vínculos~~, ~~0029~~ — **aplicadas em 13/09.**
+Falta **`0030_product_aliases.sql`** (une cadastros duplicados do mesmo produto — ver abaixo).
+Depois de aplicar, conferir: `select * from v_product_alias_candidatos;` deve voltar vazio, e
+`v_product_link_health` não deve mais acusar a Almofada Shiatsu nem a Fita Kelogel.
 
 ## Revisão do FIFO com o histórico completo (13/09/2026) — feita
 
@@ -208,12 +211,25 @@ Duas concentram 360 delas, e **o problema é produto duplicado no cadastro das n
   compra de verdade. Não investigado.
 - **BANQUETA DE HIGIENIZACAO D1** (`BCO-D1-VIT`) — 20 vendidas, **zero lotes**, custo R$ 0,00.
 
-**O modelo não tem como unir dois `product_id` hoje.** O vínculo é SKU → um produto, e produto é a
-chave derivada da nota. Resolver exige decidir entre: (a) uma tabela de equivalência
-(`product_aliases`: produto canônico ← produtos equivalentes) consumida por `v_purchase_lots`;
-(b) corrigir o EAN na origem, em `itens_nfe` — que as convenções proíbem escrever; ou (c) aceitar.
-A (a) é a que resolve de verdade e serve para os próximos casos — e `v_product_link_health` já
-sabe achar os candidatos.
+**Resolvido pela migration 0030 (`product_aliases`)** — escrita em 13/09, **falta aplicar**.
+Tabela de equivalência + `resolve_product_id()` aplicado na origem, em `v_purchase_items` e
+`v_products`. Como produto é a chave derivada da nota (`nfe_product_key`, 0007) e essas duas views
+são a base de tudo (`v_purchase_lots` → `v_product_stock` → `v_product_unit_cost` → `v_sale_cost`
+/FIFO → margens → P&L), resolver ali propaga sozinho: nenhuma outra view precisou ser tocada.
+
+- `add_product_alias(alias, canonical, motivo)` grava a equivalência **e** reaponta os SKUs que
+  usavam o cadastro duplicado — os dois têm que andar juntos, senão o vínculo fica órfão quando o
+  alias some de `v_products`.
+- `v_product_alias_candidatos` acha os próximos casos. **Validada contra os 137 produtos reais**:
+  apontou exatamente os dois pares verdadeiros e o filtro do EAN (um lado com, outro sem) barrou
+  11 grupos de falso positivo — CORRETOR POSTURAL M/G/GG/XGG, TIPOIA VELPEAU P/M/G/GG, MY BABY
+  azul/branca/rosa, CADEIRA D400 T44/T48… Sem esse filtro, a view proporia fundir tamanhos e cores.
+- Já traz os dois casos existentes: Almofada Shiatsu (285 un) e **Fita de Silicone Kelogel**
+  (`20X3` vs `20X3CM`, 15 un órfãs contra 520) — este segundo foi achado pela própria heurística.
+
+Não resolvidos e diferentes deste caso: **ANDADOR ARTICULADO - 3 BARRAS** (156 de 352 sem lastro,
+com os 196 comprados todos num cadastro só — ou há duplicado de nome bem diferente, ou vende mais
+do que compra) e **BANQUETA DE HIGIENIZACAO D1** / `BCO-D1-VIT` (20 vendidas, zero lotes).
 
 ### Armadilha do SQL Editor do Supabase (custou tempo em 13/09)
 O editor envolve **múltiplos statements numa transação**, e `VACUUM` não roda em transação. Colar um
