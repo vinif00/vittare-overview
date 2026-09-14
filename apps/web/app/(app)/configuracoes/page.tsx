@@ -4,6 +4,7 @@ import { saveSettings, syncNow, linkSku } from "./actions";
 import { ago } from "@/lib/format";
 import { suggestProduct } from "@/lib/match";
 import { SubmitButton } from "@/components/SubmitButton";
+import { ProductThumb } from "@/components/ProductThumb";
 
 const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
@@ -84,7 +85,7 @@ export default async function SettingsPage() {
               return (
                 <form key={s.seller_sku} action={linkSku} className="grid grid-cols-1 md:grid-cols-[11rem_1fr_9rem_minmax(0,1fr)_5rem_auto] gap-2 items-center text-sm">
                   <input type="hidden" name="seller_sku" value={s.seller_sku} />
-                  <span className="font-medium truncate" title={s.seller_sku}>{s.seller_sku}</span>
+                  <span className="font-medium truncate flex items-center gap-2" title={s.seller_sku}><ProductThumb src={s.image_url} alt={s.title ?? s.seller_sku} size={28} /><span className="truncate">{s.seller_sku}</span></span>
                   <span className="text-muted truncate" title={s.title ?? ""}>{s.title ?? "—"}</span>
                   <input name="ean" placeholder="EAN" defaultValue={s.ean ?? ""} className="rounded-md border border-line px-2 py-1" />
                   <select name="product_id" defaultValue={sug?.product_id ?? ""} className={`rounded-md border px-2 py-1 min-w-0 ${tone || "border-line"}`}>
@@ -108,10 +109,11 @@ export default async function SettingsPage() {
         </p>
         <div className="overflow-x-auto">
           <table className="data">
-            <thead><tr><th>SKU</th><th>Título Amazon</th><th>Produto interno</th><th className="r">Un./SKU</th><th></th></tr></thead>
+            <thead><tr><th className="w-12"></th><th>SKU</th><th>Título Amazon</th><th>Produto interno</th><th className="r">Un./SKU</th><th></th></tr></thead>
             <tbody>
               {linked.map((s) => (
                 <tr key={s.seller_sku}>
+                  <td className="w-12"><ProductThumb src={s.image_url} alt={s.title ?? s.seller_sku} /></td>
                   <td className="font-medium">{s.seller_sku}</td>
                   <td className="max-w-[32ch] truncate" title={s.title ?? ""}>{s.title ?? "—"}</td>
                   <td colSpan={3}>

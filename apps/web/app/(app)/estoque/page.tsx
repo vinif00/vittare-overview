@@ -1,13 +1,16 @@
-import { getStockCoverage } from "@/lib/queries";
+import { getStockCoverage, getSkuMap } from "@/lib/queries";
 import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
+import { ProductThumb } from "@/components/ProductThumb";
 import { n, dayFull, ago } from "@/lib/format";
 
 const levelLabel = { critical: "Crítico", warning: "Atenção", ok: "Ok", no_sales: "Sem giro" } as const;
 const levelClass = { critical: "bg-neg-soft text-neg", warning: "bg-warn-soft text-warn", ok: "bg-pos-soft text-pos", no_sales: "bg-bg text-muted" } as const;
 
 export default async function StockPage() {
-  const rows = await getStockCoverage();
+  // A foto vem de `sku_map.image_url` (0010); em paralelo para não somar latência.
+  const [rows, skus] = await Promise.all([getStockCoverage(), getSkuMap()]);
+  const imageBySku = new Map(skus.map((s) => [s.seller_sku, s.image_url]));
   const critical = rows.filter((r) => r.level === "critical").length;
   const warning = rows.filter((r) => r.level === "warning").length;
   return (
@@ -27,12 +30,13 @@ export default async function StockPage() {
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
             <table className="data">
               <thead><tr>
-                <th>SKU</th><th>Produto</th><th>Nível</th><th className="r">Disponível</th><th className="r">A caminho</th>
+                <th className="w-12"></th><th>SKU</th><th>Produto</th><th>Nível</th><th className="r">Disponível</th><th className="r">A caminho</th>
                 <th className="r">Média 7d</th><th className="r">Média 30d</th><th className="r">Dias restantes</th><th>Acaba em</th><th className="r">Comprar</th>
               </tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.seller_sku}>
+                    <td className="w-12"><ProductThumb src={imageBySku.get(r.seller_sku)} alt={r.title ?? r.seller_sku} /></td>
                     <td className="font-medium">{r.seller_sku}</td>
                     <td className="max-w-[28ch] truncate" title={r.title ?? ""}>{r.title ?? "—"}</td>
                     <td><span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.level]}`}>{levelLabel[r.level]}</span></td>

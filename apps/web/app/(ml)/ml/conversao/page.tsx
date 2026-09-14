@@ -1,6 +1,7 @@
 import { getMlConversion, getMlItems } from "@/lib/ml/queries";
 import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
+import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { money, n, pct } from "@/lib/format";
 
@@ -11,6 +12,7 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
 
   const titleOf = new Map(items.map((i) => [i.item_id, i.title ?? i.item_id]));
   const skuOf = new Map(items.map((i) => [i.item_id, i.seller_sku]));
+  const thumbOf = new Map(items.map((i) => [i.item_id, i.thumbnail as string | null]));
 
   const agg = new Map<string, { visits: number; units: number; revenue: number }>();
   for (const r of rows) {
@@ -55,7 +57,7 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
               <tbody>
                 {ordered.map(([itemId, v]) => (
                   <tr key={itemId}>
-                    <td className="max-w-[36ch] truncate" title={titleOf.get(itemId) ?? itemId}>{titleOf.get(itemId) ?? itemId}</td>
+                    <td className="max-w-[36ch]" title={titleOf.get(itemId) ?? itemId}><div className="flex items-center gap-2"><ProductThumb src={thumbOf.get(itemId)} alt={titleOf.get(itemId) ?? itemId} size={28} /><span className="truncate">{titleOf.get(itemId) ?? itemId}</span></div></td>
                     <td className="text-muted">{skuOf.get(itemId) ?? "—"}</td>
                     <td className="r">{n(v.visits)}</td>
                     <td className="r">{n(v.units)}</td>

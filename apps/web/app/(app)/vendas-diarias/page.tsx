@@ -1,6 +1,7 @@
 import { getDailyUnits, getSkuMap } from "@/lib/queries";
 import { Empty } from "@/components/Empty";
 import { PeriodSelect } from "@/components/PeriodSelect";
+import { ProductThumb } from "@/components/ProductThumb";
 import { daysAgoISO, day, n } from "@/lib/format";
 
 export default async function DailySalesPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
@@ -8,6 +9,7 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
   const days = Number(d) || 14;
   const [units, skus] = await Promise.all([getDailyUnits(days), getSkuMap()]);
   const titles = new Map(skus.map((s) => [s.seller_sku, s.title as string | null]));
+  const images = new Map(skus.map((s) => [s.seller_sku, s.image_url as string | null]));
 
   const dates: string[] = [];
   for (let i = days - 1; i >= 0; i--) dates.push(daysAgoISO(i));
@@ -37,7 +39,16 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
             <tbody>
               {rows.map((r) => (
                 <tr key={r.sku}>
-                  <td className="sticky left-0 bg-surface font-medium">{r.sku}<div className="text-xs text-faint max-w-[22ch] truncate">{titles.get(r.sku) ?? ""}</div></td>
+                  {/* a foto vai DENTRO da célula fixa: uma coluna nova quebraria o `sticky left-0` */}
+                  <td className="sticky left-0 bg-surface font-medium">
+                    <div className="flex items-center gap-2">
+                      <ProductThumb src={images.get(r.sku)} alt={titles.get(r.sku) ?? r.sku} size={28} />
+                      <div className="min-w-0">
+                        {r.sku}
+                        <div className="text-xs text-faint max-w-[22ch] truncate">{titles.get(r.sku) ?? ""}</div>
+                      </div>
+                    </div>
+                  </td>
                   {dates.map((dt) => {
                     const v = r.m.get(dt) ?? 0;
                     const a = v === 0 ? 0 : 0.15 + 0.75 * (v / max);

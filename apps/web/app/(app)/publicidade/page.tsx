@@ -3,12 +3,14 @@ import { Kpi } from "@/components/Kpi";
 import { Empty } from "@/components/Empty";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { AdsChart } from "@/components/AdsChart";
+import { ProductThumb } from "@/components/ProductThumb";
 import { money, n, pct, day } from "@/lib/format";
 
-interface Agg { key: string; label: string; sub?: string; impressions: number; clicks: number; spend: number; sales: number; orders: number }
+// `img` é opcional porque a mesma tabela agrupa por dia, campanha e ASIN — só o último é produto.
+interface Agg { key: string; label: string; sub?: string; img?: string | null; impressions: number; clicks: number; spend: number; sales: number; orders: number }
 
 function aggregate<T extends { impressions: number; clicks: number; spend: number; sales_7d: number; orders_7d: number }>(
-  rows: T[], keyOf: (r: T) => string, labelOf: (r: T) => { label: string; sub?: string },
+  rows: T[], keyOf: (r: T) => string, labelOf: (r: T) => { label: string; sub?: string; img?: string | null },
 ): Agg[] {
   const m = new Map<string, Agg>();
   for (const r of rows) {
@@ -39,7 +41,15 @@ function AdsTable({ title, rows, first }: { title: string; rows: Agg[]; first: s
             const ac = acos(a);
             return (
               <tr key={a.key}>
-                <td className="max-w-[36ch] truncate font-medium" title={a.label}>{a.label}{a.sub && <div className="text-xs text-faint font-normal">{a.sub}</div>}</td>
+                <td className="max-w-[36ch] font-medium" title={a.label}>
+                        <div className="flex items-center gap-2">
+                          {a.img !== undefined && <ProductThumb src={a.img} alt={a.label} size={28} />}
+                          <div className="min-w-0">
+                            <div className="truncate">{a.label}</div>
+                            {a.sub && <div className="text-xs text-faint font-normal">{a.sub}</div>}
+                          </div>
+                        </div>
+                      </td>
                 <td className="r">{n(a.impressions)}</td>
                 <td className="r">{n(a.clicks)}</td>
                 <td className="r">{pct(ctr(a), 2)}</td>
@@ -62,11 +72,15 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   const days = Number(d) || 30;
   const [rows, skus] = await Promise.all([getAdsDaily(days), getSkuMap()]);
   const titleByAsin = new Map(skus.filter((s) => s.asin).map((s) => [s.asin as string, s.title ?? s.seller_sku]));
+  const imageByAsin = new Map(skus.filter((s) => s.asin).map((s) => [s.asin as string, s.image_url as string | null]));
 
   const total = aggregate(rows, () => "all", () => ({ label: "Total" }))[0];
   const byDay = aggregate(rows, (r) => r.date, (r) => ({ label: r.date })).sort((a, b) => a.key.localeCompare(b.key));
   const byCampaign = aggregate(rows, (r) => r.campaign_id, (r) => ({ label: r.campaign_name ?? r.campaign_id }));
-  const byAsin = aggregate(rows.filter((r) => r.asin), (r) => r.asin, (r) => ({ label: titleByAsin.get(r.asin) ?? r.asin, sub: r.asin }));
+  // `img: … ?? null` (nunca undefined) para a célula saber que ESTA linha é produto e reservar
+  // o espaço da miniatura, mesmo quando o SKU não tem foto. Dia e campanha ficam sem a coluna.
+  const byAsin = aggregate(rows.filter((r) => r.asin), (r) => r.asin,
+    (r) => ({ label: titleByAsin.get(r.asin) ?? r.asin, sub: r.asin, img: imageByAsin.get(r.asin) ?? null }));
 
   return (
     <div className="space-y-6">
