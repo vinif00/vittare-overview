@@ -83,6 +83,38 @@ amz-dash/
     └─ lib/format.ts         ← BRL, %, datas
 ```
 
+## Sourcing — Fase 1 em andamento (14/09/2026, sessão 6)
+
+Frente nova, iniciada de verdade. **Leia `docs/PLANO_SOURCING.md` §9.1 e §9.2 antes de tocar nela** —
+lá está o passo a passo, tudo o que foi medido da API do Keepa e os três problemas abertos.
+
+**Migration `0032_sourcing.sql` aplicada**: `src_candidates`, `src_brands` e a view
+`v_src_candidates`, que calcula o **teto de custo** (quanto dá para pagar ao fornecedor e ainda ter
+20% ou 30% de margem) usando comissão e taxa FBA reais do Keepa + `settings.tax_pct`. Sem score e
+sem ordenação, por decisão do dono: **sem preço de custo não existe margem**, e ordenar por proxy
+dá falsa precisão. A ordem nasce na Fase 3.
+
+**Estado dos dados:** 595 candidatos ativos (de 1.223 buscados), 135 marcas, 6 fornecedores com
+contato. Detalhe do rendimento por categoria e do que falta: `PLANO_SOURCING.md` §9.2.
+
+**O fluxo que funciona** (e que o `srcDiscover.ts` deve seguir quando virar job): a **API devolve só
+os ASINs** — filtro no Finder é grátis e o detalhe pela API custaria 2 tokens/produto a 1 token/min —
+e o **detalhe vem da UI do Keepa**, que usa a assinatura do site, cota separada. Para 1.000 produtos
+são 20 tokens em vez de 2.020. Scripts prontos em `docs/sourcing/`:
+- `importar-keepa-csv.mjs` — lê o CSV exportado da UI e preenche `src_candidates` (upsert)
+- `filtrar-importados.mjs` — marca como descartado o que não tem EAN brasileiro (roda em simulação;
+  grava com `--aplicar`)
+
+**`KEEPA_API_KEY` está no `.env` local; falta copiar para o Railway** quando o job subir.
+A conta repõe **1 token/min** — a API executa mesmo sem saldo e fica negativa; espera-se
+`|tokensLeft|` minutos. Não fatiar lote: pedir tudo e dormir.
+
+⚠️ **Três coisas para não repetir**, detalhadas no plano: as categorias de Casa dominaram o
+resultado e são o nicho errado (suspeita: o filtro de ≥4 ofertas mata categoria de nicho); o proxy
+de avaliações **quebra em silêncio** quando a série tem degrau (caso real: 1.732 avaliações/mês
+calculadas para uma cortina); e **não converter avaliação em unidade vendida com constante
+chutada** — há 272 produtos com o dado real da Amazon para calibrar.
+
 ## Estado atual (13/09/2026, sessão 5 — leia isto primeiro)
 
 **O backfill do `orders` TERMINOU e deu certo.** 12.831 pedidos, histórico de **17/09/2025 até
@@ -577,6 +609,15 @@ Ajustes feitos na sessão 2 por causa disso:
 4. **Vincular o que sobrou**, com o impacto já medido: no ML, `MLB4204337405` → `FORN:…:SITV`
    (candidato forte); na Amazon, `ADIP-SUPER-FBA` → `7908598900661` (confirmar). O kit `DOHLER-*`
    depende da decisão sobre kit de 2 produtos e ficou de fora por escolha do dono.
+
+### Sourcing — onde retomar (14/09)
+1. **Contatos das 129 marcas restantes.** Feito à mão consome a sessão inteira; o certo é o job
+   `srcSupplier.ts` com o server tool `web_search` (~US$ 4–6 para as 135, ver `PLANO_SOURCING.md`
+   §9.2). Se quiser resultado rápido antes disso, fazer só as ~10 do nicho de saúde à mão.
+2. **Corrigir o proxy de avaliações** (validação de monotonicidade) antes de confiar em qualquer
+   ranking por demanda.
+3. **Calibrar avaliação→venda** com os 272 produtos que têm `monthly_sold` real.
+4. **Testar se o filtro de ≥4 ofertas é o que mata as categorias de nicho** — 11 tokens respondem.
 5. **Dívida técnica ainda aberta:**
    - `orders.ts` grava `items_synced: false` para todo pedido paginado, inclusive os que já tinham
      itens → qualquer reinício de backfill refaz tudo. Ideia: só marcar `false` quando `last_updated`
@@ -676,6 +717,19 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-09-14** — Sessão 6 (Claude Code): **frente de sourcing saiu do papel.** Plano completo em
+  `docs/PLANO_SOURCING.md`, com o desenho em 7 estágios, as regras de segurança do WhatsApp e o
+  limite de que a IA não negocia. O Keepa foi testado contra a conta real e **aprovado** (8/8 ASINs
+  do dono encontrados, histórico de 4–6 mil pontos, marca limpa) — o receio de cobertura rasa no
+  Brasil não se confirmou; o gargalo é a taxa de 1 token/min. Migration **0032** aplicada; busca em
+  10 subcategorias rendeu 1.223 ASINs por ~120 tokens; o filtro de EAN brasileiro (789/790) separou
+  595 nacionais de 628 importados — sinal que funciona onde o filtro de marca genérica falha, porque
+  pega a Amazon Global. CSV da UI importado com comissão, FBA e EAN. Prospecção validada à mão em 6
+  marcas, e o padrão de busca está documentado: procurar "seja um revendedor", não "contato".
+  Duas marcas que o dono já compra (Hidrolight, Dellamed) apareceram sozinhas na busca, o que afere
+  o método. Ficam abertos: nicho errado dominando o resultado, proxy de avaliações que quebra em
+  silêncio, e a conversão avaliação→venda que precisa ser calibrada com dado real.
 
 - **2026-09-13** — Sessão 5 (cont.), tarde. **Publicidade**: os 8 dias mais negativos do ano eram
   todos dia de cobrança do cartão — o fallback das Finances não é gasto diário, e nove meses estavam

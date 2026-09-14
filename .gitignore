@@ -9,3 +9,6 @@ dist
 supabase/.temp
 .env.vercel
 *.tsbuildinfo
+
+# Exports da UI do Keepa: grandes e regeneraveis; os dados vivem em src_candidates
+docs/sourcing/KeepaExport-*.csv

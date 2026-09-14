@@ -403,6 +403,89 @@ Três achados que melhoram o plano:
 
 **Product Finder funciona no BR:** devolveu 50 ASINs num filtro por faixa de preço e rank.
 
+### Product Finder (`/query`) — o que foi aprendido na prática
+
+O `/query` devolve **só `asinList`**; o detalhe vem do `/product`, 1 token por ASIN (2 com `stats`,
+6 com `offers`). **Os filtros do `/query` são grátis** — logo, filtrar duro ali é sempre melhor que
+trazer lixo e pagar 1 token por produto para descobrir que não presta.
+
+Custo do `/query`: **11 tokens** por página (10 + 1 por 100 ASINs), independente de quantos filtros.
+
+Detalhes que custaram tentativa e erro, e que ninguém redescobre sozinho:
+
+| Ponto | Valor |
+|---|---|
+| `perPage` | mínimo 50, aceita **100**. Fora disso: `combination of perPage and page exeeds limit` |
+| `productType` | vai como **string** (`["0"]`), não número |
+| `/category` em lote | **máximo 10 ids** por chamada |
+| **Excluir marca** | prefixo **`✜`** (U+273C) em `brand` — informado pelo dono, não está óbvio na doc |
+| `/search type=category` | só acha por nome **exato** ("Bancos de banho" acha, "Saúde" não) |
+| Erro de parâmetro | **não consome token** (`tokensConsumed: 0`) |
+
+Exclusão de marca genérica (produto genérico não tem fornecedor para abordar, que é o objetivo
+do pipeline):
+
+```json
+"brand": ["✜generic", "✜generico", "✜genérico"]
+```
+
+Funil medido em "Bancos de banho" (`50295116011`), para calibrar expectativa:
+381 produtos → 265 com preço R$ 50–800 → 39 com rating ≥ 4,0 → **33** com avaliações ≤ 300.
+
+### A estratégia que barateia tudo: a API devolve ASIN, a UI devolve os dados
+
+Descoberto em 14/09/2026, por ideia do dono. A UI do Keepa (Product Viewer) aceita **subir uma lista
+de ASINs** e exporta CSV com todos os campos — e usa a assinatura do **site**, que é cota separada
+da API. Comparando para 1.000 produtos:
+
+```
+API busca + API detalha    20 + 2.000 = 2.020 tokens  ≈ 34 h a 1 token/min
+API só busca, UI detalha   20 tokens                  ≈ 20 min
+```
+
+**100× mais barato.** O detalhe é que consome, não a busca. Então o desenho final é:
+
+1. `/query` devolve só `asinList` — todos os filtros aqui, porque **filtro é grátis**
+2. o dono sobe a lista na UI e exporta o CSV
+3. `docs/sourcing/importar-keepa-csv.mjs` preenche `src_candidates`
+
+O importador existe e funciona (595 produtos importados em 14/09). O `srcDiscover.ts` da Fase 1
+deve seguir esse fluxo, não o de detalhar pela API.
+
+### Product Finder: o que só se aprende testando
+
+| Ponto | Valor medido |
+|---|---|
+| `perPage` | mínimo 50, **aceita 10.000**; cobra pelo que VOLTA, não pelo que se pede |
+| Teto por busca | **10.000 produtos**. Acima disso devolve subconjunto sem avisar — conferir `totalResults` |
+| Custo | 10 tokens + 1 por 100 ASINs devolvidos |
+| **Subárvore** | **o Finder DESCE sozinho** — passar a subcategoria de 1º nível basta, não precisa expandir folhas |
+| `categories_include` | tem limite de tamanho do array; 73 ids deu `array too large`, 10 passa |
+| `/category` em lote | máximo **10 ids** por chamada |
+| `productType` | string (`["0"]`), não número |
+| Excluir marca | prefixo **`✜`** (U+273C) em `brand` |
+| Amazon na buy box | **`buyBoxStatsAmazon30_lte: 10`** — o `% Amazon` NÃO pega a Amazon Global |
+| Nº de ofertas | `current_COUNT_NEW_gte` (índice 11 do CSV de stats) |
+| Erro de parâmetro | **não consome token** — testar nome de campo é de graça |
+| Saldo negativo | a API **executa e fica negativo**; espera-se `|tokensLeft|` minutos. Não fatiar o lote: pedir tudo e dormir |
+
+### O filtro que separa fornecedor nacional de importador: o prefixo do EAN
+
+O `✜generic` não pega marca inventada de importador (AKKYCVS, AIXPI, WOOKINGSTEN), e o
+`buyBoxStatsAmazon30` não pega a **Amazon Global** — que apareceu em 260 dos 1.223 do primeiro lote.
+
+O sinal que funciona é o **prefixo GS1 do EAN**: 789/790 = fabricante registrado no Brasil. Medido:
+
+```
+Amazon Global (260 produtos)  →  227 EUA/Canadá, 22 China, ~0 Brasil
+EAN brasileiro (595)          →  vendidos por ABC DA CONSTRUÇÃO, LUBA ENXOVAIS,
+                                 Trevisco, LE MEDICAL INSTRUMENTS — distribuidores nacionais
+```
+
+O EAN fala do **produto** (quem registrou o código); o vendedor da buy box fala de **quem está
+ganhando hoje**, que muda toda semana. Por isso o EAN é o corte certo.
+Implementado em `docs/sourcing/filtrar-importados.mjs` (roda em simulação; grava com `--aplicar`).
+
 ### ⚠️ O gargalo real não era cobertura: é a taxa de tokens
 
 A conta está em **1 token/minuto** (`refillRate=1`), com bucket de 60 e expiração em 60 min. Ou
@@ -511,6 +594,83 @@ pela fatura.
 
 **Pronto quando:** a lista da manhã tem produtos que você olha e pensa "esse eu não conhecia", a
 marca está certa em ≥90% dos casos, e nada que você já vende aparece como novidade.
+
+---
+
+## 9.2 Onde a Fase 1 parou em 14/09/2026
+
+**Feito à mão, fora do worker** — o job ainda não existe, mas o caminho inteiro foi percorrido e
+os scripts estão em `docs/sourcing/`.
+
+| Etapa | Resultado |
+|---|---|
+| Categorias escolhidas | 5 de Saúde (Médicos Domésticos, Máscaras, Acessibilidade, Mobilidade, Cuidados c/ Bebês) + 5 de Casa (Banho, Cama Mesa Banho, Organização, Cozinha, Decoração) |
+| Busca (10 chamadas) | **1.223 ASINs**, ~120 tokens, nenhuma categoria estourou o teto |
+| Filtro de EAN brasileiro | **595 ativos**, 628 marcados `descartado` |
+| CSV da UI importado | 595 produtos, **135 marcas**, comissão 98%, FBA 98%, EAN 100% |
+| Contatos de fornecedor | **6 de 135** (`docs/sourcing/fornecedores.csv`) |
+
+Rendimento por categoria, para calibrar a próxima escolha: Decoração 512, Cama Mesa Banho 281,
+Banho 225, Máscaras e Artigos Médicos 122, Organização 77, Médicos Domésticos 14, Mobilidade 7,
+Acessibilidade 2, Cozinha 1, Cuidados c/ Bebês 1.
+
+### Três problemas abertos, com diagnóstico
+
+**1. As categorias de Casa dominaram e são o nicho errado.** 65% do resultado veio de Decoração e
+Cama/Mesa/Banho — jogos de cama, toalhas, torneiras, meias. O nicho do dono (saúde, mobilidade)
+rendeu quase nada porque os filtros são restritivos demais para categorias pequenas: Mobilidade tem
+2.629 produtos e devolveu 7. **Suspeita principal: `current_COUNT_NEW_gte: 4`** — categoria de nicho
+costuma ter vendedor único. Um teste de 11 tokens removendo só esse filtro responde.
+
+**2. Sinal de demanda fraco.** `monthly_sold` vem em 46% (sobe de 9% ao usar também a coluna
+`Monthly Sold (Last Known)` do CSV). Para o resto, usa-se a variação da contagem de avaliações.
+
+**3. O proxy de avaliações quebra quando a série tem degrau — e não avisa.** A UI exporta a contagem
+atual e as médias de 30/90/180/365 dias; como a contagem só cresce, a média de um período equivale
+ao valor no ponto médio, e daí sai avaliações/mês. **Mas** um ASIN real do lote (`B0BW21RHSD`,
+cortina ADMIRARE) tinha atual 2.043, média30 **1.177** e média90 **1.685** — média de 30 dias MENOR
+que a de 90, impossível numa série crescente. A Amazon reagrupou variações e o Keepa registrou um
+degrau. A conta deu 1.732 avaliações/mês, e o produto foi parar no topo do ranking.
+**Correção a fazer:** validar que `avg30 ≥ avg90 ≥ avg180 ≥ avg365` antes de calcular; se não for
+monotônico, devolver **nulo** em vez de um número. E desconfiar quando as janelas divergirem muito
+(1.732 contra 239 não é aceleração, é erro). Comparar com a cortina bem-comportada do mesmo lote:
+416 · 413 · 408 · 400 · 381 → 5 a 6/mês, consistente nas três janelas.
+
+### Sobre converter avaliações em unidades vendidas
+
+Tentei `avaliações/mês × 20` (a regra de mercado de que ~1 em 20 compradores avalia) e o resultado
+foi implausível: uma cortina de R$ 144 apareceu com 4.780 unidades/mês. **Não usar constante
+chutada.** O caminho certo está à mão: 272 produtos do lote têm `monthly_sold` da Amazon **e**
+avaliações — dá para medir a razão real por faixa de preço. Melhor ainda, o dono tem vendas reais
+por SKU em `mv_order_item_margin` e esses SKUs estão na Amazon com contagem de avaliações: cruzar os
+dois dá a taxa do **nicho dele**, não uma média de mercado.
+
+### Prospecção de fornecedor: o padrão de busca que funciona
+
+Testado à mão em 6 marcas. **Buscar "seja um revendedor" / "quero revender" / "televendas", não
+"contato"** — a diferença é entre o canal comercial e o SAC do consumidor:
+
+- **Deca** → `0800 0120 133` + `atendimento.clientes@deca.com.br`, canal exclusivo Revendas, pedido
+  mínimo R$ 1.000
+- **Bia Enxovais** → WhatsApp `(16) 3341-9090`, televendas `(16) 3341-9093` — o site inteiro é
+  "Seja um Revendedor". Perfil ideal
+- **Hidrolight** → `0800 024 7700`, página `/quero-revender` — **o dono já compra desta marca**
+- **Dellamed** → WhatsApp de vendas `(54) 9991-8421` — **idem**
+
+Hidrolight e Dellamed aparecerem serve de aferição: o método encontra os fornecedores certos.
+
+**Consulta de CNPJ pela BrasilAPI** (`brasilapi.com.br/api/cnpj/v1/<cnpj>`) devolve razão social,
+telefone, endereço, CNAE e situação cadastral, de graça. Útil para **qualificar** (a empresa existe?
+é fabricante ou varejista? está ativa?), **mas o telefone de lá é o do cadastro fiscal** — costuma
+ser administrativo ou do contador, não o comercial. Usar como complemento, nunca como o contato.
+
+**Por que isto tem de virar job (`srcSupplier.ts`):** são 135 marcas e cada uma custa 1–3 buscas.
+Feito por um agente no chat, consome a sessão inteira sem terminar. Com o server tool `web_search`
+da Messages API, roda no worker de madrugada — sem chave de Google, sem scraper. Estimativa com
+Opus 5: ~6k tokens de entrada por marca (o resultado da busca entra no contexto) → **US$ 4 a 6** por
+135 marcas, mais o custo próprio da busca web (confirmar na tabela de preços antes de ligar).
+Usar Opus e não um modelo menor: a parte difícil não é ler a página, é **julgar** se aquele telefone
+é o canal de revenda ou o SAC — e errar isso significa abordar o número errado.
 
 ## 10. Problemas e soluções
 
