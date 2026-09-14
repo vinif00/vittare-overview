@@ -22,5 +22,11 @@ export async function setSkuPrice(formData: FormData): Promise<void> {
       body: JSON.stringify({ sku, price, reason, requestedBy: user.email }),
     });
   } catch { /* o resultado fica em price_changes; a tela mostra o último status */ }
+
+  // NÃO refrescar `mv_sku_pricing` aqui, por mais tentador que pareça depois da 0033.
+  // A Amazon responde ACCEPTED e só aplica o preço minutos depois; quem lê o preço novo é o job
+  // `pricing`, de hora em hora. Um refresh agora custaria ~8 s de espera para devolver exatamente
+  // o mesmo preço. Quem comunica a mudança é `price_changes`, que o PricingTable já mostra como
+  // "aceito pela Amazon, aguardando confirmação" — e essa mensagem não depende do cache.
   revalidatePath("/produtos");
 }

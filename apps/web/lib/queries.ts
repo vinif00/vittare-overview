@@ -78,9 +78,21 @@ export async function getAdsDaily(days: number): Promise<AdsDaily[]> {
   return (data ?? []) as AdsDaily[];
 }
 
+/**
+ * Preços e margens por SKU — lê a materialização (0033), não a view viva.
+ *
+ * A `v_sku_pricing` leva 8.004 ms contra o statement timeout de 8.000 ms do Supabase: estava
+ * exatamente na borda, e estourava sempre que o job `pricing` escrevia em `sku_pricing` (a tabela
+ * que ela lê) — que é justamente o que acontece ao clicar em "Igualar"/"Subir" na tela. Como o
+ * `data ?? []` abaixo transforma erro em lista vazia, a tela mostrava "sem dados de preço" sem
+ * nenhum aviso de que havia falhado.
+ */
 export async function getSkuPricing(): Promise<SkuPricing[]> {
   const sb = await createClient();
-  const { data } = await sb.from("v_sku_pricing").select("*");
+  const { data, error } = await sb.from("v_sku_pricing_cached").select("*");
+  // O `?? []` é proposital para não derrubar a página inteira, mas silenciar por completo foi o que
+  // tornou o problema acima invisível por semanas. Ao menos deixa rastro no log do servidor.
+  if (error) console.error("getSkuPricing falhou:", error.message);
   return (data ?? []) as SkuPricing[];
 }
 

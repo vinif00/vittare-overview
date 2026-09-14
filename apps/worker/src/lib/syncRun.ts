@@ -71,7 +71,10 @@ export async function runJob<T>(
  * dentro da janela perde aquele refresh. É barato — o próximo job refaz — e nada de errado fica
  * gravado, porque matview desatualizada é foto velha, não dado corrompido.
  */
-const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory", "returns", "ads"]);
+// `pricing` entra aqui desde a 0033: ele escreve em `sku_pricing`, que alimenta mv_sku_pricing.
+// Antes disso a tela de Produtos lia a view viva e estourava o timeout justamente quando o job
+// estava escrevendo — ou seja, sempre que se mexia num preço.
+const REFRESH_AFTER = new Set(["orders", "finances", "fee_estimates", "listings", "inventory", "returns", "ads", "pricing"]);
 // Canal Mercado Livre: cache próprio (mv_ml_order_item_margin, migration 0018).
 const ML_REFRESH_AFTER = new Set(["ml_orders", "ml_billing", "ml_items", "ml_ads"]);
 
@@ -89,18 +92,24 @@ const ORDEM_DOS_PASSOS = [
   "refresh_mv_order_item_margin",
   "refresh_mv_ml_order_item_margin",
   "refresh_mv_ads_spend_daily",
+  "refresh_mv_sku_pricing",
 ] as const;
 
 function passosPara(jobs: Set<string>): string[] {
-  const amazon = [...jobs].some((j) => REFRESH_AFTER.has(j));
+  // `pricing` roda de hora em hora e NÃO mexe em venda, custo nem taxa — só no preço de oferta.
+  // Se ele disparasse os passos pesados, seriam ~94 s de refresh por hora sem nada para recalcular.
+  const amazonPesado = [...jobs].some((j) => REFRESH_AFTER.has(j) && j !== "pricing");
   const ml = [...jobs].some((j) => ML_REFRESH_AFTER.has(j));
   const passos = new Set<string>();
   // Custo de reposição e fila FIFO: qualquer venda ou compra nova muda os dois.
-  if (amazon) passos.add("refresh_mv_product_unit_cost");
-  if (amazon || ml) passos.add("refresh_mv_sale_cost");
-  if (amazon) passos.add("refresh_mv_order_item_margin");
+  if (amazonPesado) passos.add("refresh_mv_product_unit_cost");
+  if (amazonPesado || ml) passos.add("refresh_mv_sale_cost");
+  if (amazonPesado) passos.add("refresh_mv_order_item_margin");
   if (ml) passos.add("refresh_mv_ml_order_item_margin");
   if (jobs.has("ads") || jobs.has("finances")) passos.add("refresh_mv_ads_spend_daily");
+  // Preço (0033): muda com o job `pricing`, e também quando custo ou taxa mudam — a margem por
+  // SKU sai de `v_product_unit_cost_cached` + `v_sku_fee_profile`, não só da oferta.
+  if (amazonPesado || jobs.has("pricing")) passos.add("refresh_mv_sku_pricing");
   return ORDEM_DOS_PASSOS.filter((p) => passos.has(p));
 }
 
