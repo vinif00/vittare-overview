@@ -42,6 +42,12 @@ const SB = credenciaisSupabase();
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : d; };
 const RAMOS = (arg('--ramos', '') || '').split(',').map(s => s.trim()).filter(Boolean);
 const MAX_TOKENS = Number(arg('--max-tokens', 100000));
+
+// `--excluir "Medicamentos e Remédios;Vitaminas"` tira ramos inteiros da varredura, casando pelo
+// NOME de qualquer nó no caminho da categoria. Separador é `;` e não `,` porque nome de categoria
+// tem vírgula ("Vitaminas, Minerais e Suplementos") — e o dono varrer um ramo que não pediu é pior
+// do que o script recusar um argumento mal formado.
+const EXCLUIR = (arg('--excluir', '') || '').split(';').map(s => s.trim()).filter(Boolean);
 const SO_PLANO = process.argv.includes('--plano');
 if (!RAMOS.length) { console.error('faltou --ramos "Saúde e Bem-Estar,Bebês"'); process.exit(1); }
 
@@ -107,6 +113,8 @@ function planoDe(nomeRaiz) {
   // 1. fronteira: desce só onde o nó passaria de CORTE produtos e tem filho mapeado
   const fronteira = [];
   const desce = c => {
+    // o corte é na descida, não no fim: excluir um nó tira a subárvore dele junto
+    if (EXCLUIR.some(x => chave(c.name) === chave(x))) return;
     const f = filhos(c);
     if (!f.length || (c.product_count ?? 0) <= CORTE) { fronteira.push(c); return; }
     f.forEach(desce);
@@ -263,12 +271,17 @@ async function disparar(b) {
 }
 
 const achados = new Set();
-let gasto = 0, feitas = 0;
+let gasto = 0, feitas = 0, puladas = 0;
 
 for (const b of buscas) {
   if (gasto >= MAX_TOKENS) { console.log(`\n[${agora()}] teto de ${MAX_TOKENS} tokens — rode de novo para continuar`); break; }
-  await esperarSaldo();
   const rot = b.cats.length === 1 ? caminho(b.cats[0]) : `${b.grupo} (${b.cats.length} cats)`;
+  if (jaFeitas.has(hashDe(b))) {
+    puladas++; feitas++;
+    console.log(`[${agora()}] ${String(feitas).padStart(3)}/${buscas.length}  ja feita, pulando        ${rot}`);
+    continue;
+  }
+  await esperarSaldo();
   try {
     const j = await disparar(b);
     const asins = j.asinList ?? [];
@@ -283,5 +296,5 @@ for (const b of buscas) {
   }
 }
 
-console.log(`\n[${agora()}] FIM — ${feitas}/${buscas.length} buscas, ${br(achados.size)} ASINs unicos, ${gasto} tokens.`);
+console.log(`\n[${agora()}] FIM — ${feitas}/${buscas.length} buscas (${puladas} ja estavam feitas), ${br(achados.size)} ASINs unicos, ${gasto} tokens.`);
 console.log('O bot pega a fila em v_src_asins_pendentes; nao ha arquivo a entregar.');
