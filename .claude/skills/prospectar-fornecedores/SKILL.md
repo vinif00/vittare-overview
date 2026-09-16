@@ -233,10 +233,19 @@ Credenciais por `docs/sourcing/env.mjs` (`credenciaisSupabase()`), nunca `.env` 
 Campos obrigatórios em toda linha: `tenant_id`, `supplier_id` (slug da marca, minúsculo com hífen —
 `laco-bebe`, `pa-med`), `brand_name`, `source_urls`, `searched_at`.
 
-**A ÚNICA saída aceitável de uma marca trabalhada é uma linha gravada.** Achou canal:
-`status = 'contato_ok'`. Não achou: `status = 'sem_contato'`, com o motivo em `notes`. Marca
-genérica: `status = 'descartado'`. Se você não gravar nada, a marca volta na fila amanhã, depois, e
-para sempre — o loop infinito que a 0052 existe para evitar.
+**A ÚNICA saída aceitável de uma marca trabalhada é uma linha gravada.** Se você não gravar nada, a
+marca volta na fila amanhã, depois, e para sempre — o loop infinito que a 0052 existe para evitar.
+
+| o que achou | `status` | além disso |
+|---|---|---|
+| WhatsApp, e-mail ou formulário | `contato_ok` | o canal preenchido, `contato_preferencial` no mais direto |
+| **só fixo** | `sem_contato` | `telefone_comercial` preenchido, e o porquê em `notes` |
+| nada | `sem_contato` | o motivo em `notes` — técnico (403, só JS) ou real (não existe canal) |
+| marca genérica | `descartado` | motivo em `notes`; não gaste busca |
+
+**Fixo sozinho é `sem_contato`, não `contato_ok`.** O dado é bom e vai para `telefone_comercial` —
+o dono pode ligar —, mas a IA não fala ao telefone, então a marca continua precisando de procura.
+Ela volta na fila com `so_telefone = true`, que é a dica de por onde recomeçar.
 
 **Os CHECKs recusam antes de gravar errado**, e a mensagem vem feia (`violates check constraint`).
 Valide na sua cabeça primeiro:
