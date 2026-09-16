@@ -16,6 +16,28 @@ Esta skill **procura e registra**. Ela nunca envia e-mail, nunca manda mensagem 
 preenche formulário. Abordagem é Fase 3, tem aprovação humana por mensagem, e o §6.3 do plano é
 explícito: **a IA não negocia**. Se o pedido incluir "já manda a mensagem", pare e diga isso.
 
+## Quem vai abordar é uma IA — e isso decide o que "achar" significa
+
+O contato não vai ser usado por uma pessoa ligando: uma IA vai mandar mensagem no WhatsApp ou
+e-mail (decisão do dono em 16/09). Então o canal precisa ser **assíncrono e escrito**:
+
+| canal | a IA usa? | prioridade |
+|---|---|---|
+| WhatsApp | sim, mensagem | 1ª |
+| e-mail comercial | sim, e é o mais fácil de achar | 2ª |
+| formulário | sim, com navegador (bot do dono) | 3ª |
+| **televendas / fixo** | **não — voz exige humano** | registre, mas não fecha a marca |
+
+**E-mail não é prêmio de consolação.** Hoje 30 dos 55 fornecedores têm e-mail contra 19 com
+WhatsApp: é o canal mais abundante e o mais simples de automatizar. Procure-o com a mesma vontade
+com que procura o WhatsApp — `comercial@`, `vendas@`, `revenda@`, `atacado@` são os padrões. Se a
+página tiver só um formulário, olhe o rodapé e a página "quem somos" antes de desistir do e-mail.
+
+**Fixo sozinho NÃO fecha a marca.** Grave em `telefone_comercial` — é informação boa, o dono pode
+ligar —, mas `status` continua `sem_contato` e a marca segue na fila para se procurar um canal
+escrito. Foi o que aconteceu com COPESPUMA e Dunlopillo: marcadas `contato_ok` com um fixo, e a IA
+sem ter o que fazer com elas. A coluna `so_telefone` de `v_src_brands` mostra esses casos.
+
 ## O que se procura, e o que NÃO serve
 
 O erro que torna todo o resto inútil é trazer o **SAC do consumidor** em vez do **canal comercial**.
@@ -137,14 +159,17 @@ então acento e caixa não atrapalham mais. Ainda assim **confira os SKUs** que 
 ### 1. Pegar a fila
 
 ```sql
-select marca, produtos_br, avaliacoes_br, produtos, avaliacoes, procurada_em
+select marca, produtos_br, avaliacoes_br, produtos, avaliacoes, procurada_em, so_telefone
   from v_src_brands
  where produtos_br > 0            -- fabricante NACIONAL: sem isto, procura-se fornecedor brasileiro de marca chinesa
-   and not tem_contato            -- ainda não há canal
+   and not tem_contato            -- sem canal que a IA consiga usar (whatsapp, e-mail ou formulário)
    and (procurada_em is null or procurada_em < now() - interval '180 days')
  order by avaliacoes_br desc      -- ou produtos_br desc, ver abaixo
  limit 20;
 ```
+
+`so_telefone = true` na fila quer dizer: já se achou um fixo, falta o canal escrito. Comece por
+essas — metade do caminho está feito, e o site já se mostrou legível.
 
 **`produtos_br > 0` é o corte que mais decide.** Em 16/09, 86% dos candidatos não são de fabricante
 nacional (3.063 EUA/Canadá, 3.799 sem EAN, 1.256 Brasil). Sem esse filtro o topo vira Mueller e
