@@ -30,6 +30,17 @@ const arg = (n, d) => { const i = process.argv.indexOf(n); return i >= 0 ? proce
 const PROF = Number(arg('--profundidade', 3));
 const MAX = Number(arg('--max-tokens', 500));
 
+// `--exceto "Livros,Jardim e Piscina"` pula ramos inteiros pela RAIZ. Livros sozinho tem 467 nós de
+// nível 4 — mais que Brinquedos + Ferramentas + Casa + Bebês somados, e não interessa.
+const EXCETO = (arg('--exceto', '') || '').split(',').map(x => x.trim()).filter(Boolean);
+
+// `--min-produtos 20000` só desce em categoria grande. Medido no nível 3 em 15/09: descer o nível 4
+// inteiro custava 256 tokens; com corte em 20 mil, 111 — economia de 57%. E NENHUMA das 242
+// categorias deixadas de fora precisaria fatiar por preço, ou seja, o detalhe delas não mudaria
+// decisão alguma: cabem todas numa busca só. A partir de 50 mil o corte passa a doer (26 ficariam
+// sem o detalhe de que precisariam). O filtro vale para o nível que estiver sendo expandido.
+const MIN_PROD = Number(arg('--min-produtos', 0));
+
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 const agora = () => new Date().toLocaleTimeString('pt-BR');
 let gasto = 0;
@@ -122,6 +133,20 @@ async function jaTemos() {
   return vistos;
 }
 
+/** Um campo por categoria, paginado. Usado pelos filtros de `--exceto` e `--min-produtos`. */
+async function mapaDe(recurso, campo) {
+  const m = new Map();
+  for (let de = 0; ; de += 1000) {
+    const r = await fetch(`${SB.url}/rest/v1/${recurso}?select=category_id,${campo}`,
+      { headers: { ...SB.headers, Range: `${de}-${de + 999}` } });
+    const j = await r.json();
+    if (!Array.isArray(j)) break;
+    for (const c of j) m.set(c.category_id, c[campo]);
+    if (j.length < 1000) break;
+  }
+  return m;
+}
+
 // ---------- o percurso, em largura ----------
 
 console.log(`[${agora()}] mapeando ate a profundidade ${PROF}, teto de ${MAX} tokens`);
@@ -137,7 +162,21 @@ if (!vistos.size) {
 
 for (let depth = 1; depth < PROF; depth++) {
   for (;;) {
-    const pais = [...vistos.values()].filter(c => c.depth === depth && !c.explorado && (c.children_ids ?? []).length);
+    let pais = [...vistos.values()].filter(c => c.depth === depth && !c.explorado && (c.children_ids ?? []).length);
+
+    if (EXCETO.length) {
+      // a view já sobe o nó intermediário "Categorias" e devolve a raiz de verdade
+      const raiz = await mapaDe('v_src_categorias', 'raiz');
+      const antes = pais.length;
+      pais = pais.filter(c => !EXCETO.includes(raiz.get(c.category_id) ?? ''));
+      if (antes !== pais.length) console.log(`[${agora()}] pulando ${antes - pais.length} pais de: ${EXCETO.join(', ')}`);
+    }
+    if (MIN_PROD > 0) {
+      const tamanho = await mapaDe('src_categories', 'product_count');
+      const antes = pais.length;
+      pais = pais.filter(c => (tamanho.get(c.category_id) ?? 0) >= MIN_PROD);
+      if (antes !== pais.length) console.log(`[${agora()}] pulando ${antes - pais.length} pais com menos de ${MIN_PROD} produtos`);
+    }
     if (!pais.length) break;
     const filhos = [...new Set(pais.flatMap(p => p.children_ids).filter(id => !vistos.has(id)))];
     if (!filhos.length) { await marcarExplorado(pais.map(p => p.category_id)); vistos = await jaTemos(); break; }
