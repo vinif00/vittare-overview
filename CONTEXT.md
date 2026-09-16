@@ -177,6 +177,17 @@ dedicados, e isola o raio de explosão — hoje encher `src_candidates` derruba 
 podar por EAN brasileiro entre ramos (14,5% passam, mas o pico é o ramo inteiro ANTES da poda, e
 `Casa` sozinha são 390 MB de pico); ou o Pro, 8 GB por US$ 25/mês.
 
+**Onde há MB fácil, quando apertar: `src_searches.asins`.** Medido em 16/09, o array custa **23 B
+por ASIN** (360 kB para 15.045 ASINs) — o plano inteiro projeta **~62 MB a 31%**, ~25 MB a 13%. São
+3% do problema, então NÃO vale mexer agora; fica anotado porque é a fonte de espaço mais barata do
+sistema quando o freio bater. Diferente de `category_tree` e `image_url`, ninguém consulta o array
+no dia a dia.
+
+A regra de poda seria: zerar `asins` das buscas em que TODOS os ASINs já estão em `src_candidates`,
+mantendo `total_results`, `returned`, `tokens_consumed` e `category_ids` — que é o que responde
+quanto a busca custou e o que ela cobriu. O array só é insubstituível enquanto houver ASIN dele
+esperando o bot: é dele que sai a refilagem se o detalhamento falhar num dia específico.
+
 ### A taxa de aprovação real é metade do estimado
 
 O plano usa 31%, o pior caso das nove sondagens. As primeiras buscas reais com o filtro atual deram
