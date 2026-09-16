@@ -24,15 +24,29 @@
 -- grafia MAIS FREQUENTE daquela marca, desempatando por ordem alfabética. É determinístico — o
 -- nome não muda sozinho quando chega produto novo.
 --
--- ORDEM OBRIGATÓRIA. Esta migration NÃO dropa `src_brands` nem mexe em `src_candidates.brand_id`:
--- o bot escreve nos dois, e tirá-los agora quebraria a importação do dia inteira. A tabela fica
--- órfã e inofensiva até o prompt do bot ser atualizado; a remoção é um passo separado. É a mesma
--- pedra do `financial_events.raw` na 0047.
+-- `src_brands` e `src_candidates.brand_id` SOMEM. Os dois eram escritos pelo bot, e tirá-los com
+-- ele em operação quebraria a importação do dia — foi a pedra do `financial_events.raw` na 0047.
+-- Aqui não há esse risco: em 16/09 o dono confirmou que o bot está parado e que ajusta o prompt
+-- antes da próxima corrida. Então dá para fazer a limpeza inteira de uma vez, em vez de deixar
+-- coluna e tabela órfãs esperando um segundo passo que ninguém lembraria de dar.
+--
+-- A coluna não vira gerada, some: `marca_chave(brand_raw)` responde a mesma coisa, e há um índice
+-- por expressão para as consultas. Guardar o valor seria guardar uma cópia que pode divergir da
+-- fonte — que é exatamente o defeito que esta migration está corrigindo.
 -- ============================================================
 
+-- ---------- derruba o que depende do que vai sair ----------
+-- As views precisam cair ANTES da coluna: todas expandem `c.*` ou citam `brand_id`, e o Postgres
+-- registra essa dependência na criação. Recriar vem depois, no fim do arquivo.
+drop view if exists v_src_candidates;
+drop view if exists v_src_fornecedores;
+drop view if exists v_src_marcas_variantes;
+drop view if exists v_src_marcas_que_ja_vendo;
+drop view if exists v_src_marcas_a_prospectar;
+
 -- ---------- a chave ----------
--- IMMUTABLE porque precisa servir a índice e a coluna gerada mais adiante. `unaccent_imutavel()`
--- nasceu na 0039 pelo mesmo motivo: o `unaccent` do Postgres é STABLE, não IMMUTABLE.
+-- IMMUTABLE porque precisa servir a um índice por expressão. `unaccent_imutavel()` nasceu na 0039
+-- pelo mesmo motivo: o `unaccent` do Postgres é STABLE, não IMMUTABLE, e índice não aceita isso.
 create or replace function marca_chave(txt text)
 returns text
 language sql
@@ -79,13 +93,21 @@ update src_suppliers
    set brand_id = marca_chave(coalesce(brand_id, brand_name))
  where brand_id is distinct from marca_chave(coalesce(brand_id, brand_name));
 
+-- ---------- e agora o que ficou sem uso ----------
+-- `brand_id` em `src_candidates` era a normalização feita pelo bot — que já errou: 4 linhas
+-- ficaram com `brand_raw` preenchido e `brand_id` nulo. `marca_chave(brand_raw)` não erra porque
+-- não depende de ninguém lembrar de calcular.
+alter table src_candidates drop column if exists brand_id;
+
+-- A tabela some junto. Era um cache manual de um `group by` que `v_src_brands` agora faz sobre a
+-- fonte. Nada aponta para ela: `src_suppliers.brand_id` é só texto, sem FK.
+drop table if exists src_brands;
+
 -- ============================================================
 -- As cinco views que liam `src_brands`, agora pela chave.
 -- ============================================================
 
 -- ---------- 1. v_src_candidates ----------
-drop view if exists v_src_candidates;
-
 create view v_src_candidates as
 with base as (
   select
@@ -147,7 +169,7 @@ grant select on v_src_candidates to authenticated, service_role;
 -- ---------- 2. v_src_fornecedores ----------
 -- O casamento com a contagem de produtos passa a ser pela chave, não por `lower(texto)`. É o que
 -- faz o fornecedor da "PA MED" enxergar os 69 produtos que estavam partidos entre PA MED e PAMED.
-create or replace view v_src_fornecedores as
+create view v_src_fornecedores as
 select
   s.tenant_id,
   s.brand_name                                      as marca,
@@ -192,7 +214,7 @@ grant select on v_src_fornecedores to authenticated, service_role;
 -- ("Venosan" / "VENOSAN 6000"), que a chave NÃO resolve — ela só junta grafia, não semântica.
 -- O que muda é o "já fundidas não voltam": agora compara a chave nova, então os pares que a
 -- 0050 acabou de unir somem da lista em vez de continuarem sendo sugeridos.
-create or replace view v_src_marcas_variantes as
+create view v_src_marcas_variantes as
 with marcas as (
   select tenant_id, brand_raw, marca_chave(brand_raw) as chave, count(*) as produtos,
          string_to_array(
@@ -225,7 +247,7 @@ grant select on v_src_marcas_variantes to authenticated, service_role;
 -- Some o truque do `names_seen`. Ele existia para pegar as grafias que a normalização tinha
 -- fundido; com a chave, a comparação É a normalização, dos dois lados. Menos código e mais
 -- forte: `Laço Bebê` no `sku_map` casa com `LACO BEBE` no candidato sem ninguém manter lista.
-create or replace view v_src_marcas_que_ja_vendo as
+create view v_src_marcas_que_ja_vendo as
 with minhas as (
   select distinct tenant_id, marca_chave(brand) as chave, brand
     from sku_map
@@ -260,7 +282,7 @@ grant select on v_src_marcas_que_ja_vendo to authenticated, service_role;
 -- Agrupa por CHAVE em vez de por texto. É a correção que mais muda resultado: PA MED e PAMED
 -- eram duas linhas nesta fila, cada uma com parte dos produtos, e o dono procuraria fornecedor
 -- duas vezes para a mesma empresa.
-create or replace view v_src_marcas_a_prospectar as
+create view v_src_marcas_a_prospectar as
 with br as (
   -- só produto de fabricante nacional. `sem_ean` fica de fora: é desconhecido, não é brasileiro.
   select marca_chave(c.brand_raw) as chave, c.*
@@ -317,6 +339,3 @@ grant select on v_src_marcas_a_prospectar to authenticated, service_role;
 
 comment on view v_src_marcas_a_prospectar is
   'Fila de prospeccao QUALIFICADA: so produtos de EAN brasileiro, agrupados pela CHAVE da marca (0050), sem fornecedor ainda. Sem score — ordena por venda confirmada e depois por catalogo nacional.';
-
-comment on table src_brands is
-  'ORFA desde a 0050 (16/09/2026). Substituida pela view v_src_brands, derivada de src_candidates. Continua existindo so porque o bot ainda escreve nela; sera removida depois que o prompt dele parar de faze-lo.';
