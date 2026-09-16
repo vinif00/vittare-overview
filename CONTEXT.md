@@ -260,6 +260,27 @@ mais os outros e o log diz qual estourou. Depois dela: **11.225 linhas**, margem
 18.154 mantidas na janela de 45 dias, total 139.745 — conferido contra as contagens de antes,
 nenhuma linha perdida). Como fazer de novo: ver o rodapé da 0027, **um comando por aba**.
 
+⚠️ **E voltou em três dias: 94 MB em 16/09.** A poda diária funciona e mesmo assim a tabela cresce,
+por um motivo estrutural que a 0027 não resolvia: `update ... set raw = null` **não libera espaço**
+— escreve linha nova e deixa a antiga morta, do tamanho original. Só o `VACUUM FULL` devolve ao
+disco, e ele precisa de espaço livre do tamanho da tabela justamente num banco sem espaço.
+
+**Migration 0047 ataca a causa:** o `finances.ts` parou de gravar `financial_events.raw` (a coluna
+some do insert; `saveRaw` → `raw_payloads` continua igual, é a cópia crua de 90 dias), o autovacuum
+das duas tabelas que mais giram passou de 20% para 2%, e as 17.958 linhas que ainda tinham `raw`
+foram zeradas — com backup em `backups/financial_events_raw_2026-09-16.ndjson` (25,9 MB, fora do
+git) antes. A coluna fica no schema, nula: removê-la enquanto o worker antigo estiver no ar quebra
+o insert. **Ordem: deploy primeiro, 0047 depois, VACUUM FULL manual por último.**
+
+**O limite de 500 MB é o teto do sourcing, e a conta não fecha.** `src_candidates` custa **794
+bytes por linha** (medido em 16/09 com 8.739 linhas). A varredura planejada traz ~2,7 milhões de
+produtos = **2,16 GB**. Com o banco em 244 MB, cabem ~322 mil. Nem podando tudo que não tem EAN
+brasileiro (14,5% passam → 394 mil linhas → 313 MB) a seleção inteira cabe. As saídas medidas:
+cortar `image_url` e `category_tree` e truncar `title` em 80 leva a linha para ~557 B (219 MB para
+os podados, cabe apertado); varrer ramo a ramo e podar entre eles, sabendo que o pico é o ramo
+inteiro antes da poda (`Casa` sozinha traz ~700 mil = 390 MB de pico, não cabe); ou o Pro (8 GB,
+US$ 25/mês). Decisão em aberto.
+
 O histórico do problema, porque a causa continua valendo:
 
 ⚠️ **O banco estourou o free tier do Supabase: 0,513 GB contra o limite de 0,5 GB.** Passar do

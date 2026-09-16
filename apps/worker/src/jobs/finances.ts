@@ -25,7 +25,7 @@ import { log } from "../lib/logger.js";
 
 /** Teto da Amazon é 180 dias; folga para o relógio e para o −1 dia do reprocesso. */
 const MAX_WINDOW_DAYS = 175;
-/** financial_events tem 5 índices e um `raw` jsonb gordo: lote grande estoura o statement timeout do Supabase. */
+/** financial_events tem 5 indices: lote grande estoura o statement timeout do Supabase. */
 const UPSERT_CHUNK = 200;
 
 interface Money { CurrencyCode?: string; CurrencyAmount?: number }
@@ -69,7 +69,7 @@ interface ListFinancialEventsResponse { payload: { FinancialEvents: FinancialEve
 type Row = {
   tenant_id: string; event_id: string; event_group: string; amazon_order_id: string | null;
   order_item_id: string | null; seller_sku: string | null; posted_date: string; fee_type: string;
-  amount: number; currency: string | null; raw: unknown;
+  amount: number; currency: string | null;
 };
 
 /** Divide [after, before] em janelas contíguas de no máximo MAX_WINDOW_DAYS. */
@@ -136,7 +136,7 @@ async function syncWindow(tenantId: string, after: string, before: string): Prom
             if (!m) return;
             const fee_type = type ?? kind;
             push({ ...base, fee_type, amount: num(m.CurrencyAmount), currency: m.CurrencyCode ?? null,
-              event_id: stableId(group, ev.AmazonOrderId, oid, it.SellerSKU, posted, kind, fee_type, m.CurrencyAmount, extra), raw: it });
+              event_id: stableId(group, ev.AmazonOrderId, oid, it.SellerSKU, posted, kind, fee_type, m.CurrencyAmount, extra) });
           };
           for (const c of [...(it.ItemChargeList ?? []), ...(it.ItemChargeAdjustmentList ?? [])]) emit("Charge", c.ChargeType, c.ChargeAmount);
           for (const f of [...(it.ItemFeeList ?? []), ...(it.ItemFeeAdjustmentList ?? [])]) emit("Fee", f.FeeType, f.FeeAmount);
@@ -154,7 +154,7 @@ async function syncWindow(tenantId: string, after: string, before: string): Prom
       for (const f of ev.FeeList ?? []) {
         push({ event_group: "ServiceFee", amazon_order_id: ev.AmazonOrderId ?? null, order_item_id: null, seller_sku: ev.SellerSKU ?? null,
           posted_date: posted, fee_type: f.FeeType ?? ev.FeeReason ?? "ServiceFee", amount: num(f.FeeAmount?.CurrencyAmount), currency: f.FeeAmount?.CurrencyCode ?? null,
-          event_id: stableId("ServiceFee", ev.AmazonOrderId, ev.SellerSKU, posted, ev.FeeReason, f.FeeType, f.FeeAmount?.CurrencyAmount), raw: ev });
+          event_id: stableId("ServiceFee", ev.AmazonOrderId, ev.SellerSKU, posted, ev.FeeReason, f.FeeType, f.FeeAmount?.CurrencyAmount) });
       }
     }
 
@@ -162,14 +162,14 @@ async function syncWindow(tenantId: string, after: string, before: string): Prom
       const posted = ev.postedDate ?? before;
       push({ event_group: "ProductAdsPayment", amazon_order_id: null, order_item_id: null, seller_sku: null, posted_date: posted,
         fee_type: "CostOfAdvertising", amount: num(ev.transactionValue?.CurrencyAmount), currency: ev.transactionValue?.CurrencyCode ?? null,
-        event_id: stableId("Ads", posted, ev.invoiceId, ev.transactionType, ev.transactionValue?.CurrencyAmount), raw: ev });
+        event_id: stableId("Ads", posted, ev.invoiceId, ev.transactionType, ev.transactionValue?.CurrencyAmount) });
     }
 
     for (const ev of fe.AdjustmentEventList ?? []) {
       const posted = ev.PostedDate ?? before;
       push({ event_group: "Adjustment", amazon_order_id: null, order_item_id: null, seller_sku: ev.AdjustmentItemList?.[0]?.SellerSKU ?? null, posted_date: posted,
         fee_type: ev.AdjustmentType ?? "Adjustment", amount: num(ev.AdjustmentAmount?.CurrencyAmount), currency: ev.AdjustmentAmount?.CurrencyCode ?? null,
-        event_id: stableId("Adj", posted, ev.AdjustmentType, ev.AdjustmentAmount?.CurrencyAmount, ev.AdjustmentItemList), raw: ev });
+        event_id: stableId("Adj", posted, ev.AdjustmentType, ev.AdjustmentAmount?.CurrencyAmount, ev.AdjustmentItemList) });
     }
 
     if (rows.length >= 1000) { await flush(rows); written += rows.length; rows = []; }

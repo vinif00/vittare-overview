@@ -12,3 +12,6 @@ supabase/.temp
 
 # Exports da UI do Keepa: grandes e regeneraveis; os dados vivem em src_candidates
 docs/sourcing/KeepaExport-*.csv
+
+# Backups locais: pesados e reconstituiveis a partir do banco
+backups/
