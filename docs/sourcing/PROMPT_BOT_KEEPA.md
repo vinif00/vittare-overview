@@ -139,12 +139,20 @@ A tabela tem colunas que não são do export. Não tente derivá-las nem preench
 
 | campo | como calcular |
 |---|---|
-| `brand_id` | `Brand` em MAIÚSCULA, sem acento, só letras/números/espaço. Ex.: `Tapetes Oásis` → `TAPETES OASIS` |
 | `amazon_sells` | `true` se `amazon_bb_pct > 10`, `false` se `<= 10`, `null` se vazio |
 
-**Não grave mais em `src_brands`.** Ela foi substituída pela view `v_src_brands`, que deriva as
-marcas de `src_candidates` — o upsert que este prompt pedia antes virou trabalho sem efeito. Se o
-seu código ainda tiver essa chamada, remova.
+### O que NÃO enviar, por dois motivos diferentes
+
+**`brand_id` não existe mais** (migration 0050). Não derive, não mande a chave nem como `null`. A
+normalização da marca virou `marca_chave()` no banco, então `brand_raw` deve ir **cru, como o Keepa
+devolve** — sem maiúscula, sem tirar acento, sem limpeza. É a grafia original que a `v_src_brands`
+usa para escolher o rótulo da marca.
+
+**`origem_ean` existe mas é somente leitura.** É coluna gerada: o banco calcula pelo prefixo GS1 do
+EAN (789/790 = Brasil). Escrever nela dá erro.
+
+**A tabela `src_brands` não existe mais.** Foi substituída pela view `v_src_brands`, derivada de
+`src_candidates`. Não upserte, não recrie.
 
 ### Regras de conversão — as que mais dão erro
 
