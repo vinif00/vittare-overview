@@ -138,9 +138,9 @@ A tabela tem colunas que não são do export. Não tente derivá-las nem preench
 | `brand_id` | `Brand` em MAIÚSCULA, sem acento, só letras/números/espaço. Ex.: `Tapetes Oásis` → `TAPETES OASIS` |
 | `amazon_sells` | `true` se `amazon_bb_pct > 10`, `false` se `<= 10`, `null` se vazio |
 
-Além disso, para cada marca nova, faça upsert em `src_brands`
-(`on_conflict=tenant_id,brand_id`) com `{tenant_id, brand_id, name_display: <Brand como veio>,
-names_seen: [<Brand como veio>]}`.
+**Não grave mais em `src_brands`.** Ela foi substituída pela view `v_src_brands`, que deriva as
+marcas de `src_candidates` — o upsert que este prompt pedia antes virou trabalho sem efeito. Se o
+seu código ainda tiver essa chamada, remova.
 
 ### Regras de conversão — as que mais dão erro
 
