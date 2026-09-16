@@ -41,6 +41,10 @@ const schema = z.object({
   // Briefing analítico no Telegram (jobs `briefing` e `alerts`). Sem a chave, o briefing avisa e
   // não envia; os alertas determinísticos funcionam só com o Telegram configurado.
   ANTHROPIC_API_KEY: z.string().optional(),
+
+  // Varredura do Product Finder (job `sourcing`). Opcional: sem ela nenhum cron de sourcing é
+  // criado, e produção segue exatamente como hoje.
+  KEEPA_API_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -75,6 +79,11 @@ export function telegramConfiguredEnv(): boolean {
 export function briefingConfigured(): boolean {
   const e = env();
   return !!(e.ANTHROPIC_API_KEY && e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID);
+}
+
+/** Varredura do Keepa ligada? Sem a chave, o cron de `sourcing` não é criado. */
+export function keepaConfigured(): boolean {
+  return !!env().KEEPA_API_KEY;
 }
 
 /** Canal Mercado Livre ligado? Sem isso, nenhum job/cron do ML existe (produção segue só com a Amazon). */

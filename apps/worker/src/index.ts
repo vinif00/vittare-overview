@@ -6,7 +6,7 @@
  */
 import http from "node:http";
 import cron from "node-cron";
-import { env, mlConfigured, telegramConfiguredEnv } from "./lib/env.js";
+import { env, mlConfigured, telegramConfiguredEnv, keepaConfigured } from "./lib/env.js";
 import { log } from "./lib/logger.js";
 import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
 import { setPrice } from "./lib/pricing.js";
@@ -27,6 +27,14 @@ cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
 cron.schedule("30 6 * * *", () => runJobSafe("returns"), { timezone: tz });
 // Manutenção: poda diária dos payloads brutos (0027). Fora do horário dos syncs pesados.
 cron.schedule("45 4 * * *", () => runJobSafe("prune"), { timezone: tz });
+// Sourcing: a varredura do Keepa gasta o saldo de token que houver e sai. De 15 em 15 minutos
+// porque a recarga é de 1 token/min — cada execução encontra ~15. Quem não tem saldo sai na hora,
+// consultando só o `/token`, que é de graça. Sem KEEPA_API_KEY, nenhum cron é criado.
+if (keepaConfigured()) {
+  cron.schedule("*/15 * * * *", () => runJobSafe("sourcing"), { timezone: tz });
+  log.info({ tz }, "cron do sourcing agendado: varredura do Keepa a cada 15 min");
+}
+
 // Telegram: alertas duros (SQL) e briefing analítico (Claude). Só com o bot configurado.
 if (telegramConfiguredEnv()) {
   cron.schedule("0 7 * * *", () => runJobSafe("briefing"), { timezone: tz });

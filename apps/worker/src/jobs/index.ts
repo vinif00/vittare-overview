@@ -16,6 +16,7 @@ import { syncMlAds } from "./mlAds.js";
 import { syncBriefing, syncBriefingSemanal } from "./briefing.js";
 import { syncAlerts } from "./alerts.js";
 import { syncPrune } from "./prune.js";
+import { syncSourcing } from "./sourcing.js";
 import { mlConfigured } from "../lib/env.js";
 
 export const JOBS = {
@@ -38,6 +39,9 @@ export const JOBS = {
   alerts: syncAlerts,
   // Manutenção: poda os payloads brutos para o banco não estourar o limite do plano (0027).
   prune: syncPrune,
+  // Varredura do Keepa: gasta o saldo de token que houver e sai. Fora do sync completo — ela se
+  // pauta pela recarga do bucket, não pelo ritmo dos jobs da Amazon.
+  sourcing: syncSourcing,
   briefing: syncBriefing,
   briefing_semanal: syncBriefingSemanal,
 } as const;
