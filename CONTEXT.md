@@ -178,6 +178,49 @@ vendo dessa", 2 eram verdade — e a mais valiosa (PA MED, 69 produtos) não era
 é uma almofada Perfetto e a Amazon registra a marca como "Jheppbay" — mesma marca de pilhas de
 aparelho auditivo e de um nebulizador. É ruído aceito: o dono decidiu conviver com isso.
 
+### A árvore de categorias, mapeada (0044/0045)
+
+Até 15/09 a escolha de categoria era herdada: as 10 varridas vieram da sessão 6 **sem lista de
+alternativas registrada**. `src_categories` agora tem a árvore de nível 1–3 da Amazon BR —
+**28 raízes, 30 nós intermediários, 396 subcategorias**, por **~45 tokens**.
+
+O `/category` custa **1 token por chamada, até 10 ids** (o `/query` custa 10 + 1 por 100 ASINs), e
+devolve muito mais que a contagem: `sold_by_amazon_pct`, `avg_offer_count_new`, `seller_count`,
+`brand_count`, `top_brands`, ticket médio. `mapear-categorias.mjs` é retomável e guarda tudo.
+
+**`sold_by_amazon_pct` é o campo que mais decide**, e a variação é enorme:
+
+| categoria | %Amazon | ofertas | ticket |
+|---|---|---|---|
+| Livros › Direito | **70,6%** | 5,3 | R$ 116 |
+| Ferramentas › Ferramentas Manuais | **35,4%** | 1,8 | R$ 210 |
+| *as 5 de Saúde já varridas* | *8–18%* | | |
+| Casa › Móveis | **3,8%** | 1,2 | **R$ 738** |
+| Moda › Produtos Divertidos e de Nicho | **1,0%** | 1,1 | R$ 185 |
+
+**`Casa › Móveis` é o achado:** 349.570 produtos, Amazon em 3,8%, 1,2 ofertas de média e ticket de
+R$ 738 — 40× o tamanho das cinco categorias de Saúde somadas, e nunca foi varrido. É onde estão os
+colchões da Copespuma.
+
+E **Ferramentas decepciona**: o dono pediu o nicho (chave de fenda, alicate), mas `Ferramentas
+Manuais` tem 35,4% de buy box na mão da Amazon — a pior das seis subcategorias do ramo. Nenhuma
+fica abaixo de 25%. A única que passa é `Materiais de Pintura` (6,2%, 53 mil produtos).
+
+**Sondagens de 15/09** (`sondar-categoria.mjs`, ~11 tokens cada): quantos passam nos filtros atuais.
+Ferramentas Elétricas e Manuais **46.400**, Artigos para Festa **23.000**, Ferragens **20.700**,
+Proteção e Segurança **16.800**, Jogos e Acessórios **16.600**. Qualquer uma sozinha é maior que as
+8.740 de Saúde — varredura dessas exige fatiar por faixa de preço, e o bot levaria dias no teto de
+10 mil/dia da UI.
+
+⚠️ **Dois números diferentes que é fácil confundir:** `product_count` (do `/category`) é quanto
+EXISTE; `total_results` (do `/query`) é quanto PASSA nos filtros. Mobilidade tem 2.667 e 465 — e,
+com o filtro de ofertas que existia até 15/09, eram 7.
+
+⚠️ **O `/token` tem atraso.** Seis chamadas em 3 segundos esgotaram o bucket enquanto ele ainda
+reportava saldo positivo, e a seguinte saiu com zero devolvendo lista **vazia, sem `error`**. O
+saldo corrente tem de vir do `tokensLeft` que toda resposta traz, e **conferido antes de CADA
+chamada, não antes do lote**.
+
 ### A prospecção de fornecedor VAI SER REFEITA
 
 Os scripts foram apagados (`fornecedores.mjs`, `normalizar-marcas.mjs`, `filtrar-importados.mjs`,
@@ -700,9 +743,11 @@ Ajustes feitos na sessão 2 por causa disso:
    venda confirmada: RelaxMedic (R$ 179 mil/mês, 1,8 ofertas), Paulo Cezar Enxovais (R$ 62 mil/mês),
    Multilaser (R$ 64,5 mil/mês).
 4. **O bot continua a detalhar** — fila em `v_src_asins_pendentes`, teto de 10.000/dia pela UI.
-5. **Mapear a árvore de categorias de 1º nível** (1 token). As 10 varridas foram herdadas da sessão
-   6 sem lista de alternativas: `Casa › Móveis` (colchões), `Bebês` e `Esporte` apareceram por
-   acidente nos dados e nunca foram buscados.
+5. **Escolher a próxima categoria a varrer** — a árvore já está mapeada em `v_src_categorias`
+   (nível 1–3, 396 subcategorias com %Amazon, ofertas, ticket e marcas). O candidato óbvio é
+   **`Casa › Móveis`**: 349 mil produtos, 3,8% de Amazon, 1,2 ofertas, ticket R$ 738. Ferramentas
+   ficou desaconselhada — nenhuma subcategoria abaixo de 25% de Amazon, exceto Materiais de Pintura.
+   Descer para o nível 4+ custa milhares de tokens; só vale num ramo escolhido.
 6. **Calibrar avaliação→venda** com os produtos que têm `monthly_sold` real — sem constante chutada.
 7. **Decidir sobre os 3.780 sem EAN** (43% do lote): ficam sem classificação de origem, e o filtro
    nacional não os alcança.
@@ -824,7 +869,11 @@ Ajustes feitos na sessão 2 por causa disso:
   comentário inline da linha da chave — não rotação. Corrigido em `docs/sourcing/env.mjs`, agora
   compartilhado pelos três scripts. **0034 aplicada pelo dono** no fim da sessão.
 
-- **2026-09-15** — Sessão 8 (Claude Code): **o pipeline de sourcing foi refeito de ponta a ponta.**
+- **2026-09-15** — Sessão 8 (Claude Code): **o pipeline de sourcing foi refeito de ponta a ponta**, e
+  no fim a **árvore de categorias da Amazon BR foi mapeada** (0044/0045): 454 nós de nível 1–3 por
+  ~45 tokens, com `sold_by_amazon_pct` e concorrência de cada um. A escolha de categoria deixa de
+  ser herdada. Apareceu `Casa › Móveis` — 349 mil produtos, 3,8% de Amazon, ticket R$ 738 — e ficou
+  claro que Ferramentas é território da Amazon (35,4% na parte manual).
   A varredura de 14/09 foi descartada (filtros não uniformes) e refeita com filtros novos: sem teto
   de avaliações, **sem filtro de ofertas** e preço até R$ 1.500. O filtro de ofertas custava **60× o
   nicho** — medido contra o catálogo completo da Copespuma, respondia por 58 de 66 produtos

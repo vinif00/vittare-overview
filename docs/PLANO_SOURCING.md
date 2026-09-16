@@ -467,7 +467,19 @@ deve seguir esse fluxo, não o de detalhar pela API.
 | Amazon na buy box | **`buyBoxStatsAmazon30_lte: 10`** — o `% Amazon` NÃO pega a Amazon Global |
 | Nº de ofertas | `current_COUNT_NEW_gte` (índice 11 do CSV de stats) |
 | Erro de parâmetro | **não consome token** — testar nome de campo é de graça |
-| Saldo negativo | a API **executa e fica negativo**; espera-se `|tokensLeft|` minutos. Não fatiar o lote: pedir tudo e dormir |
+| Saldo negativo | **depende do endpoint** — ver abaixo |
+
+⚠️ **Conferir o saldo antes de CADA chamada, não antes do lote.**
+
+Foi o erro de 15/09: a função que buscava categorias checava o saldo uma vez, no início, e depois
+fazia várias chamadas em sequência. A primeira consumiu o último token e a segunda saiu com 0 —
+devolvendo lista **vazia, sem `error`**, o que na primeira vez foi atribuído a id errado.
+Chamada com saldo zero não avisa que falhou; ela só não traz nada.
+
+Sobre disparar sem o custo cheio: o **`/query` executa e fica negativo** (puxou 4.999 ASINs com 12
+tokens no bucket, saindo a −48), então esperar o custo total antes de chamar só atrasa a entrega —
+a recarga corre igual. Mas "positivo" é requisito: **> 0 antes de cada chamada**, e dormir depois.
+  Exigir saldo ≥ 2 antes de chamar.
 
 ### O filtro que separa fornecedor nacional de importador: o prefixo do EAN
 
