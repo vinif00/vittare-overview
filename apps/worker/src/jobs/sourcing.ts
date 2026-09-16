@@ -84,16 +84,31 @@ export async function syncSourcing() {
     if (!(saldoInicial > 0)) { log.info({ saldo: saldoInicial }, "sourcing: sem saldo, saindo"); return; }
 
     const { data: cfg, error: errCfg } = await db().from("src_sweep")
-      .select("raiz, ordem, excluir").eq("tenant_id", tenantId).eq("ativo", true).order("ordem");
+      .select("raiz, ordem, excluir, incluir").eq("tenant_id", tenantId).eq("ativo", true).order("ordem");
     // Sem a 0049 a tabela não existe. Sem esta distinção, o job diria "nenhuma raiz ativa" e a
     // migration faltando passaria por configuração vazia — dois estados muito diferentes.
     if (errCfg) { log.warn({ err: errCfg.message }, "sourcing: src_sweep inacessivel (0049 aplicada?)"); return; }
     if (!cfg?.length) { log.info("sourcing: nenhuma raiz ativa em src_sweep"); return; }
 
     const { data: st } = await db().from("settings")
-      .select("src_corte_produtos, src_max_ids_busca").eq("tenant_id", tenantId).maybeSingle();
+      .select("src_corte_produtos, src_max_ids_busca, src_max_candidatos").eq("tenant_id", tenantId).maybeSingle();
     const CORTE = st?.src_corte_produtos ?? 25000;
     const MAX_IDS = st?.src_max_ids_busca ?? 50;
+
+    // ---- freio de espaço ----
+    // O plano free do Supabase vai a SOMENTE-LEITURA em 500 MB, e aí o worker inteiro para: pedidos,
+    // finanças, dashboard. Uma linha de `src_candidates` custa 794 B medidos, e a fila do bot é
+    // candidato futuro — ela vira linha assim que o Product Viewer passar por ela. Por isso o freio
+    // olha a SOMA: parar de varrer é barato, perder a operação não.
+    const MAX_CAND = st?.src_max_candidatos ?? 330000;
+    const conta = async (recurso: string) =>
+      (await db().from(recurso).select("*", { count: "exact", head: true })).count ?? 0;
+    const [candidatos, naFila] = await Promise.all([conta("src_candidates"), conta("v_src_asins_pendentes")]);
+    if (candidatos + naFila >= MAX_CAND) {
+      log.warn({ candidatos, naFila, limite: MAX_CAND },
+        "sourcing: FREIO DE ESPACO — varredura parada para o banco nao ir a somente-leitura");
+      return;
+    }
 
     const todas = await paginado<Cat>("src_categories");
     const porId = new Map(todas.map((c) => [c.category_id, c]));
@@ -114,9 +129,16 @@ export async function syncSourcing() {
 
     // ---- o plano, na ordem de prioridade do dono ----
     const buscas: Busca[] = [];
-    for (const { raiz: nomeRaiz, excluir } of cfg) {
-      const raiz = todas.find((c) => c.depth === 1 && chave(c.name) === chave(nomeRaiz));
-      if (!raiz) { log.warn({ raiz: nomeRaiz }, "sourcing: raiz de src_sweep nao existe em src_categories"); continue; }
+    for (const { raiz: nomeRaiz, excluir, incluir } of cfg) {
+      // `incluir` com ids torna a raiz parcial: começa daqueles nós, não do topo. É como Moda,
+      // Eletrônicos e Computadores entram — o dono marcou ramos, não a raiz inteira.
+      const partida: Cat[] = (incluir ?? []).length
+        ? (incluir as string[]).map((i) => porId.get(i)).filter((x): x is Cat => !!x)
+        : todas.filter((c) => c.depth === 1 && chave(c.name) === chave(nomeRaiz));
+      if (!partida.length) {
+        log.warn({ raiz: nomeRaiz, incluir }, "sourcing: nada a varrer nesta linha de src_sweep");
+        continue;
+      }
 
       const fronteira: Cat[] = [];
       const desce = (c: Cat) => {
@@ -126,7 +148,7 @@ export async function syncSourcing() {
         if (!f.length || (c.product_count ?? 0) <= CORTE) { fronteira.push(c); return; }
         f.forEach(desce);
       };
-      desce(raiz);
+      partida.forEach(desce);
 
       for (const c of fronteira.filter((c) => (c.product_count ?? 0) > CORTE))
         buscas.push({ raiz: nomeRaiz, grupo: no2(c), cats: [c], produtos: c.product_count ?? 0 });
