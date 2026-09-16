@@ -118,38 +118,51 @@ canal mais direto (`whatsapp` > `email` > `formulario` > `telefone`).
 
 ## Procedimento
 
-### 0. Cruzar a fila contra o que o dono JÁ VENDE — antes de qualquer busca
+### 0. Cruzar contra o que o dono JÁ VENDE — antes de qualquer busca
 
-```bash
-node docs/sourcing/fornecedores.mjs ja-vende
+```sql
+select marca, produtos_novos, avaliacoes, skus_que_ja_vendo, exemplos
+  from v_src_marcas_que_ja_vendo
+ order by produtos_novos desc;
 ```
 
 Marca que ele já compra tem o canal **aberto**: não é prospecção, é pedir mais um item a um
 fornecedor conhecido. É o ganho mais barato do funil e some na fila junto com as outras se ninguém
-olhar. Em 15/09 eram 4 marcas — BUBA (8 SKUs dele), SUPERMEDY (11), PERFETTO (5), Take Care (1) —
-cada uma com um produto novo no lote.
+olhar. Em 16/09 são 7 marcas.
 
-Confira os SKUs que o comando mostra antes de aceitar: o casamento é por substring e erra. "Roma"
-bateu com "Romance" no título de uma toalha Döhler; "Brasil Cortinas" com o título do Shiafoot.
+O casamento é por `marca_chave()` dos dois lados — `sku_map.brand` contra `brand_raw` do candidato —
+então acento e caixa não atrapalham mais. Ainda assim **confira os SKUs** que a view mostra: se o
+`sku_map.brand` estiver errado na origem, o casamento herda o erro.
 
 ### 1. Pegar a fila
 
-Use **`v_src_marcas_a_prospectar`** (0042) — a fila QUALIFICADA. Ela conta só produtos de **EAN
-brasileiro** e ordena por venda confirmada pela Amazon, depois por catálogo nacional.
-
-A fila antiga (`v_src_marcas_sem_fornecedor`, 0034) foi **removida na 0043** justamente por isso:
-ordenava por contagem bruta, e com lote grande o topo virava marca importada. Em 15/09, seis das
-dez maiores não tinham **um** produto de fabricante nacional — prospectar aquilo é procurar
-fornecedor brasileiro de marca chinesa.
-
-As colunas que decidem: `com_venda_confirmada` e `gmv_mes_confirmado` (venda medida pela Amazon,
-não estimativa), `produtos_br` (catálogo nacional), `teto_custo_20_medio` (quanto dá para pagar),
-`ofertas_media` (concorrência) e `produtos_sem_ean` — se esta última for alta, `produtos_br`
-subestima a marca e vale olhar mesmo com posição baixa.
-
-```bash
-node docs/sourcing/fornecedores.mjs fila --limite 20
+```sql
+select marca, produtos_br, avaliacoes_br, produtos, avaliacoes, procurada_em
+  from v_src_brands
+ where produtos_br > 0            -- fabricante NACIONAL: sem isto, procura-se fornecedor brasileiro de marca chinesa
+   and not tem_contato            -- ainda não há canal
+   and (procurada_em is null or procurada_em < now() - interval '180 days')
+ order by avaliacoes_br desc      -- ou produtos_br desc, ver abaixo
+ limit 20;
 ```
+
+**`produtos_br > 0` é o corte que mais decide.** Em 16/09, 86% dos candidatos não são de fabricante
+nacional (3.063 EUA/Canadá, 3.799 sem EAN, 1.256 Brasil). Sem esse filtro o topo vira Mueller e
+JOBST — marcas grandes que só importam.
+
+**Os dois critérios dão listas diferentes, e as duas valem:**
+
+- `avaliacoes_br desc` acha quem **vende**. Plenitud tem 1 produto e 1.494 avaliações; por catálogo
+  ela nunca apareceria.
+- `produtos_br desc` acha quem tem **linha**. salvape tem 30 produtos nacionais e 254 avaliações —
+  catálogo grande, pouca venda. Pode ser oportunidade (ninguém empurrando) ou aviso (ninguém compra).
+
+Avaliação é venda que já aconteceu; catálogo é intenção. Na dúvida, comece por `avaliacoes_br`.
+
+`ja_procurada` e `tem_contato` respondem coisas diferentes: Kendall e Littmann têm 20.397 e 10.442
+avaliações nacionais, foram procuradas, e **não têm canal** — vendem só por distribuidor autorizado.
+Elas aparecem na fila de novo depois da janela de 180 dias, e isso é proposital: marca grande merece
+uma segunda olhada um dia.
 
 Se o usuário nomeou marcas específicas, pule a fila e trabalhe a lista dele.
 
@@ -180,45 +193,66 @@ Serve para **qualificar** — a empresa existe? é fabricante ou varejista? est�
 Nunca use como `whatsapp`. Foi assim com a Dellamed: o telefone do CNPJ é administrativo, e o
 WhatsApp de vendas era outro.
 
-### 4. Gravar
+### 4. Gravar — PostgREST direto, sem script
 
-```bash
-node docs/sourcing/fornecedores.mjs upsert lote.json          # simulação, valida e mostra
-node docs/sourcing/fornecedores.mjs upsert lote.json --aplicar
+Os scripts `fornecedores.mjs` e afins foram apagados em 15/09. A gravação é um POST:
+
+```
+POST {SUPABASE_URL}/rest/v1/src_suppliers?on_conflict=tenant_id,supplier_id
+Headers: apikey / Authorization: Bearer <service_role> / Content-Type: application/json
+         Prefer: resolution=merge-duplicates,return=minimal
 ```
 
-O script valida as mesmas regras do CHECK antes de tocar o banco, então um erro seu aparece como
-mensagem legível em vez de `violates check constraint`.
+Credenciais por `docs/sourcing/env.mjs` (`credenciaisSupabase()`), nunca `.env` lido à mão.
 
-Marcas sem nenhum canal: grave mesmo assim com `status = 'sem_contato'` e `searched_at` preenchido —
-senão o próximo lote procura as mesmas de novo.
+Campos obrigatórios em toda linha: `tenant_id`, `supplier_id` (slug da marca, minúsculo com hífen —
+`laco-bebe`, `pa-med`), `brand_name`, `source_urls`, `searched_at`.
 
-**Copie `brand_name` EXATAMENTE como a fila devolve, acentos incluídos.** É a chave que liga
-fornecedor a candidato: o join das views é por nome, não por id. "Laço Bebê" gravado como
-"Laco Bebe" não dá erro nenhum — a linha entra, e a marca continua aparecendo como pendente para
-ser prospectada de novo. Aconteceu com 3 marcas e 24 produtos em 15/09. O script agora recusa o
-lote e sugere a grafia certa, mas o jeito de não cair nisso é copiar da fila, não redigitar.
+**A ÚNICA saída aceitável de uma marca trabalhada é uma linha gravada.** Achou canal:
+`status = 'contato_ok'`. Não achou: `status = 'sem_contato'`, com o motivo em `notes`. Marca
+genérica: `status = 'descartado'`. Se você não gravar nada, a marca volta na fila amanhã, depois, e
+para sempre — o loop infinito que a 0052 existe para evitar.
+
+**Os CHECKs recusam antes de gravar errado**, e a mensagem vem feia (`violates check constraint`).
+Valide na sua cabeça primeiro:
+
+| CHECK | regra |
+|---|---|
+| `whatsapp ~ '^\+55[1-9][0-9][0-9]{8,9}$'` | E.164, sem espaço nem pontuação |
+| `whatsapp !~ '^\+55(0(800\|300\|500)\|3003\|400[34])'` | 0800/0300/0500/3003/4003/4004 nunca em `whatsapp` |
+| `whatsapp is null or whatsapp_evidencia is not null` | número sem evidência não entra |
+| `not requer_formulario or formulario_url is not null` | formulário exige a URL |
+| `contato_preferencial in (...)` | `whatsapp`, `email`, `formulario`, `telefone`, `nenhum` |
+| `status in (...)` | `novo`, `contato_ok`, `sem_contato`, `em_prospeccao`, `respondeu`, `descartado` |
+
+**`brand_name` não precisa mais ser copiado com acento exato.** Isso MUDOU na 0050: o casamento
+fornecedor↔marca passou a ser por `marca_chave()` — maiúscula, sem acento, só letras e números —
+dos dois lados. "Laço Bebê", "laco bebe" e "LAÇO-BEBÊ" viram a mesma chave. A armadilha de 15/09
+(3 marcas e 24 produtos que sumiram porque o nome foi digitado sem acento) **não existe mais**.
+Copiar da fila continua sendo o hábito melhor, mas agora é estética, não correção.
 
 ### 5. Ler o resultado
 
-```bash
-node docs/sourcing/fornecedores.mjs listar
+```sql
+select marca, como_abordar, telefone, email, url_revenda,
+       precisa_formulario, produtos_no_lote, produtos_br, avaliacoes
+  from v_src_fornecedores
+ order by telefone is null, produtos_no_lote desc nulls last;
 ```
 
-`v_src_fornecedores` mostra `marca | telefone | email | url_revenda | precisa_formulario`, com
-`como_abordar` resumindo o canal. Ordena os sem WhatsApp primeiro, para o dono ver o que falta.
+`como_abordar` resume o canal e respeita `contato_preferencial`. A ordem põe os sem WhatsApp
+primeiro, para o dono ver o que falta.
 
 ## Lote, não maratona
 
-São ~129 marcas sem contato. **20 por execução** é o teto sensato: cada marca custa 1–3 buscas mais
-uma leitura de página, e um lote maior estoura a sessão sem terminar — foi o que o plano previu
-(§9.2) ao dizer que isto deve virar o job `srcSupplier.ts` com o server tool `web_search`.
+São **277 marcas** nacionais sem contato (16/09). **20 por execução** é o teto sensato: cada marca
+custa 1–3 buscas mais uma leitura de página, e um lote maior estoura a sessão sem terminar.
 
-É retomável: `searched_at` e a view de pendentes garantem que o lote seguinte começa onde o
-anterior parou. Diga ao dono quantas faltam ao terminar cada lote.
+É retomável por construção: `searched_at` alimenta `procurada_em` na fila, então o lote seguinte
+começa onde o anterior parou — desde que a regra do passo 4 seja respeitada e toda marca trabalhada
+vire linha.
 
-Quando `srcSupplier.ts` existir, ele deve seguir exatamente este procedimento — esta skill é a
-especificação executável dele, não um caminho paralelo.
+Diga ao dono quantas faltam ao terminar cada lote.
 
 ## Armadilhas já pagas
 
@@ -244,7 +278,12 @@ especificação executável dele, não um caminho paralelo.
 - **Site que exige JavaScript ou bloqueia leitura não é marca sem contato.** Deca (403), Docol (404
   na URL antiga), Camesa (502), Zagonel (só JS) têm canal — a leitura é que falhou. Registre
   `sem_contato` com o motivo TÉCNICO no `notes`, para a repescagem saber que é caso de navegador.
-- **`401 Invalid API key` de um script daqui quase nunca é a chave.** Foi o leitor de `.env` caseiro
-  engolindo o comentário inline da linha (`SUPABASE_SERVICE_ROLE_KEY=eyJ... # só no worker`). Todos
-  os scripts usam `docs/sourcing/env.mjs`, que já trata isso e recusa um JWT partido com mensagem
-  clara. Se voltar a acontecer, confira o parser antes de mexer no painel do Supabase.
+- **`401 Invalid API key` quase nunca é a chave.** Foi o leitor de `.env` caseiro engolindo o
+  comentário inline da linha (`SUPABASE_SERVICE_ROLE_KEY=eyJ... # só no worker`). Use sempre
+  `docs/sourcing/env.mjs` (`credenciaisSupabase()`), que trata isso e recusa um JWT partido com
+  mensagem clara. Se voltar a acontecer, confira o parser antes de mexer no painel do Supabase.
+- **A marca pode estar partida em várias grafias no Keepa** — PA MED apareceu como `PA MED`,
+  `P.A. MED`, `PAMED`, `P.A.MED` e `Pamed`; G.Tech, em seis formas. A `marca_chave()` (0050) funde
+  tudo, então a fila já mostra a marca inteira com os produtos somados. Não trate as grafias como
+  empresas diferentes, e use `grafias` de `v_src_brands` quando precisar buscar pelo nome exato que
+  aparece no site.
