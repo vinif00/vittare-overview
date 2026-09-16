@@ -301,6 +301,16 @@ reportava saldo positivo, e a seguinte saiu com zero devolvendo lista **vazia, s
 saldo corrente tem de vir do `tokensLeft` que toda resposta traz, e **conferido antes de CADA
 chamada, não antes do lote**.
 
+### Contato de fornecedor que o dono já tem: entra à mão em `src_suppliers`
+
+Acontece sempre — ele conhece a empresa ou pegou o número no WhatsApp dele; 4 dos 55 vieram assim.
+**O modelo de `insert` pronto está na skill `prospectar-fornecedores`, §4b**, com os CHECKs
+explicados. Os três que mais pegam: `whatsapp` em E.164 e nunca 0800; `whatsapp_evidencia`
+obrigatório junto do número (use `informado_por_telefone` quando foi o dono que confirmou);
+`source_urls` é NOT NULL por LGPD — sem URL, `array['informado pelo dono']`.
+
+E `searched_at = now()`, senão a marca volta na fila como se nunca tivesse sido procurada.
+
 ### A prospecção de fornecedor VAI SER REFEITA
 
 Os scripts foram apagados (`fornecedores.mjs`, `normalizar-marcas.mjs`, `filtrar-importados.mjs`,

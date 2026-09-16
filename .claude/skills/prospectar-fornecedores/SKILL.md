@@ -265,6 +265,48 @@ dos dois lados. "Laço Bebê", "laco bebe" e "LAÇO-BEBÊ" viram a mesma chave. 
 (3 marcas e 24 produtos que sumiram porque o nome foi digitado sem acento) **não existe mais**.
 Copiar da fila continua sendo o hábito melhor, mas agora é estética, não correção.
 
+### 4b. Contato que o dono já tem — inserção manual
+
+Acontece com frequência: ele conhece a empresa, ou pegou o número no WhatsApp dele. Quatro dos 55
+fornecedores de hoje vieram assim (Camesa, Laço Bebê, Zagonel, BIC). Modelo para colar no SQL
+Editor, já com o `on conflict` para poder repetir sem duplicar:
+
+```sql
+insert into src_suppliers (
+  tenant_id, supplier_id, brand_name,
+  whatsapp, whatsapp_evidencia,          -- só juntos: o CHECK recusa número sem evidência
+  email, telefone_comercial,
+  url_revenda, requer_formulario, formulario_url,
+  contato_preferencial, company_name, cnpj, is_manufacturer,
+  source_urls, confidence, notes, status, searched_at
+) values
+  (default_tenant_id(), 'camesa', 'Camesa',
+   '+5511996272423', 'informado_por_telefone',
+   null, null,
+   'https://shoppingcamesa.com.br', false, null,
+   'whatsapp', null, null, true,
+   array['informado pelo dono'], 1.0,
+   'Numero confirmado pelo dono em 15/09.', 'contato_ok', now())
+on conflict (tenant_id, supplier_id) do update set
+  whatsapp = excluded.whatsapp, whatsapp_evidencia = excluded.whatsapp_evidencia,
+  email = excluded.email, telefone_comercial = excluded.telefone_comercial,
+  url_revenda = excluded.url_revenda, contato_preferencial = excluded.contato_preferencial,
+  source_urls = excluded.source_urls, notes = excluded.notes,
+  status = excluded.status, searched_at = excluded.searched_at, updated_at = now();
+```
+
+O que muda em relação à gravação automática:
+
+- **`whatsapp_evidencia = 'informado_por_telefone'`** é o valor para número que o dono confirmou.
+  Ele vale tanto quanto `wa.me` — na verdade mais, porque alguém testou.
+- **`source_urls` não pode ser nulo** (LGPD). Sem URL, use `array['informado pelo dono']`.
+- **`searched_at = now()`** é o que tira a marca da fila. Sem ele, ela volta como não procurada.
+- **`brand_name` não precisa de acento exato** (ver 0050), mas tem de ser a marca **como aparece na
+  Amazon**, não a razão social — é ela que casa com `brand_raw` do candidato.
+
+Se o dono só tiver um fixo: `telefone_comercial` preenchido e `status = 'sem_contato'`. A marca
+continua na fila, agora com `so_telefone = true`, porque a IA não fala ao telefone.
+
 ### 5. Ler o resultado
 
 ```sql
