@@ -15,3 +15,6 @@ docs/sourcing/KeepaExport-*.csv
 
 # Backups locais: pesados e reconstituiveis a partir do banco
 backups/
+
+# Logs de varredura: o dado vive em src_searches
+logs/

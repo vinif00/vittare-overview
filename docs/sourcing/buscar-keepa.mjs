@@ -92,9 +92,17 @@ const no2 = c => cadeia(c).slice(0, 2).map(x => x.name).join(' › ');
 
 // ---------- o plano ----------
 
+// Compara sem acento e sem caixa. O nome da raiz vem da linha de comando, e passar "Saúde e
+// Bem-Estar" por aí é pedir problema: o PowerShell manda o acento em latin1 e o script recebia
+// "SaÃºde". Exigir o acento certo não protege de nada — só quebra.
+const chave = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
 function planoDe(nomeRaiz) {
-  const raiz = todas.find(c => c.depth === 1 && c.name === nomeRaiz);
-  if (!raiz) throw new Error(`raiz "${nomeRaiz}" nao existe. Confira o acento.`);
+  const raiz = todas.find(c => c.depth === 1 && chave(c.name) === chave(nomeRaiz));
+  if (!raiz) {
+    const validas = todas.filter(c => c.depth === 1).map(c => c.name).sort().join(', ');
+    throw new Error(`raiz "${nomeRaiz}" nao existe.\nValidas: ${validas}`);
+  }
 
   // 1. fronteira: desce só onde o nó passaria de CORTE produtos e tem filho mapeado
   const fronteira = [];
