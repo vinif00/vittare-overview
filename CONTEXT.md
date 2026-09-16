@@ -124,21 +124,90 @@ constante chutada**: já produziu uma cortina de R$ 144 vendendo 4.780 un/mês.
 
 **`KEEPA_API_KEY` está no `.env` da raiz; falta copiar para o Railway** quando virar job.
 
-## Sourcing — estado em 15/09/2026 (sessão 8)
+## Sourcing — estado em 16/09/2026 (sessão 9)
 
 ### O pipeline que existe e funciona
 
 ```
-buscar-keepa.mjs  →  src_searches             ASINs achados, com filtros e custo em token
-   bot do dono    →  src_candidates           o produto detalhado (29 colunas do Product Viewer)
-                  →  src_brands               a marca, como o Keepa devolveu
-   0039 / 0042    →  v_src_marcas_a_prospectar  330 marcas com fabricante NACIONAL, priorizadas
-       ???        →  src_suppliers            A PROSPECÇÃO — vai ser refeita
+worker `sourcing`  →  src_searches              cron 15 min: gasta o saldo de token e SAI
+   bot do dono     →  src_candidates            o produto detalhado (29 colunas do Product Viewer)
+   0050            →  v_src_brands              a marca, DERIVADA — a tabela src_brands morreu
+   0039 / 0042     →  v_src_marcas_a_prospectar 277 marcas com fabricante NACIONAL, priorizadas
+       ???         →  src_suppliers             A PROSPECÇÃO — vai ser refeita
 ```
 
-**Números:** 5 varreduras gravadas, **8.740 ASINs**, **8.720 candidatos** detalhados pelo bot,
-2.781 marcas, **280 marcas** na fila qualificada, 55 fornecedores (de uma prospecção que será
-refeita).
+**Números em 16/09:** 8 varreduras gravadas, **12.935 ASINs**, 8.739 candidatos detalhados,
+**2.734 marcas**, **277 marcas** na fila qualificada, 55 fornecedores, **6.305 ASINs na fila** do
+bot. Fila de varredura: 14 raízes, 426 buscas, 31.226 tokens, **21,7 dias** de recarga.
+
+### A varredura saiu do PC e virou job do worker (0049)
+
+Era `buscar-keepa.mjs` dormindo 10 min por vez esperando o bucket, por 1,7 dia — o que amarrava
+tudo à máquina do dono ficar ligada. Agora é o job `sourcing`, cron `*/15`, que **gasta o saldo que
+tem e sai**. A vazão é a mesma (o gargalo sempre foi a recarga de 1 token/min), mas nada fica de pé
+sem fazer nada e quem não tem saldo sai consultando só o `/token`, que é de graça.
+
+O plano deixou de ser argumento de linha de comando e virou a tabela **`src_sweep`**: uma linha por
+raiz, com `ordem`, `excluir` (nomes de nó a pular, corte na descida) e `incluir` (ids por onde
+começar, para raiz parcial). Mudar o que varrer é um `update` no SQL Editor, sem deploy.
+`KEEPA_API_KEY` é opcional no `env.ts`, com `keepaConfigured()` gateando o cron.
+
+**Empacotamento (0048).** `categories_include` aceita **até 50 ids e combina com OU** — conferido:
+Cuidados com Bebês (43) + Mobilidade (465) numa chamada devolveram 490, a união. Como cada busca
+paga 10 tokens de base, empacotar as pequenas dentro do mesmo nó 2 leva o plano de **2.037 buscas /
+33,9 dias para 426 / 21,7**, com os mesmos ASINs. O teto do pacote não é o de 50 ids, é a soma dos
+produtos: 25.000, o mesmo corte de uma categoria sozinha.
+
+**Retomada por `filtros_hash`**, que cobre os filtros E a lista de categorias. É o que torna seguro
+chamar de 15 em 15 minutos — e o que permitiu migrar do PC para o Railway no meio de uma varredura
+sem repagar nada.
+
+### O freio de espaço, e por que ele existe
+
+A fila inteira são **2.033 MB** de `src_candidates` (794 B/linha, medido) num banco cujo plano free
+corta em 500 e vai a **somente-leitura** — o que para o worker inteiro: pedidos, finanças,
+dashboard. `settings.src_max_candidatos` (330.000, ~250 MB) freia antes, somando candidatos + fila
+do bot, porque a fila é candidato futuro. Pela conta, a varredura para no meio de **Brinquedos e
+Jogos**; Cozinha e Casa só entram com mais espaço.
+
+**Parar de varrer é barato; perder a operação não.**
+
+As saídas medidas, em aberto: segundo projeto free do Supabase só para o sourcing (500 MB
+dedicados, e isola o raio de explosão — hoje encher `src_candidates` derruba as vendas junto);
+podar por EAN brasileiro entre ramos (14,5% passam, mas o pico é o ramo inteiro ANTES da poda, e
+`Casa` sozinha são 390 MB de pico); ou o Pro, 8 GB por US$ 25/mês.
+
+### A taxa de aprovação real é metade do estimado
+
+O plano usa 31%, o pior caso das nove sondagens. As primeiras buscas reais com o filtro atual deram
+**7,9%** (Bem-Estar Sexual), **14,1%** (Dietas e Nutrição) e 15,2% (Máscaras). Se ficar em ~13%, o
+plano inteiro cai para uns 13 dias e os 2.033 MB viram ~850 — o que muda a decisão sobre Cozinha e
+Casa. **Recalibrar `settings.src_taxa_aprovacao_max` depois de ~10 buscas reais**, não antes.
+
+### A marca virou chave calculada (0050)
+
+`src_brands` era um dicionário mantido pelo bot e **100% derivável**: as 2.736 linhas eram
+exatamente os 2.736 `brand_id` de `src_candidates`, zero órfãs, e `site`/`cnpj`/`is_manufacturer`
+todas vazias. Pior, a normalização do bot mantinha espaço e pontuação, então **3 marcas estavam
+partidas em duas chaves** e 37 tinham grafias soltas.
+
+`marca_chave()` tira tudo que não é letra ou número. Conferido contra as 2.736: funde exatamente 3
+pares corretos e nenhuma marca distinta. O estrago que isso corrigiu:
+
+```
+PAMED     73 produtos   PA MED | P.A. MED | PAMED | P.A.MED | Pamed
+GTECH     56 produtos   G.Tech | G-TECH | G-Tech | G Tech | G TECH | Gtech
+BIC       41 produtos   BIC. | BIC
+```
+
+Marca partida não é detalhe: ela divide a contagem na fila de prospecção e faz a mesma empresa
+aparecer duas vezes para procurar fornecedor. A tabela e `src_candidates.brand_id` **foram
+dropadas** — dava para fazer a limpeza inteira porque o bot estava parado. `brand_raw` passa a ir
+**cru**, como o Keepa devolve; a `v_src_brands` escolhe o rótulo pela grafia mais frequente.
+
+Duas views ficaram mais simples de quebra: `v_src_marcas_que_ja_vendo` perdeu o truque do
+`names_seen` (a chave É a normalização, dos dois lados) e `v_src_marcas_variantes` parou de sugerir
+pares que a chave já uniu.
 
 ### As decisões de filtro, e por que mudaram
 
@@ -753,28 +822,34 @@ Ajustes feitos na sessão 2 por causa disso:
    (candidato forte); na Amazon, `ADIP-SUPER-FBA` → `7908598900661` (confirmar). O kit `DOHLER-*`
    depende da decisão sobre kit de 2 produtos e ficou de fora por escolha do dono.
 
-### Sourcing — onde retomar (15/09)
-1. **Nada pendente de migration** — 0034 a 0043 aplicadas.
-2. **REFAZER a prospecção de fornecedor.** É o `???` do pipeline e a decisão em aberto. Os scripts
+### Sourcing — onde retomar (16/09)
+1. **Nada pendente de migration** — 0034 a 0050 aplicadas. `KEEPA_API_KEY` está no Railway e o cron
+   do `sourcing` subiu (a linha "cron do sourcing agendado" aparece no log da subida do worker).
+2. **A varredura anda sozinha.** Não há nada a rodar à mão: o worker pega o próximo item de
+   `src_sweep` a cada 15 min. Para acompanhar, `sync_runs where job = 'sourcing'` e `src_searches`
+   (a coluna `truncado` é a que importa — se vier `true`, o Keepa achou mais do que entregou).
+3. **O que decidir quando o freio bater** (~Brinquedos e Jogos): segundo projeto free, poda por EAN,
+   ou Pro. Ver "O freio de espaço" acima. Antes disso, **recalibrar a taxa de aprovação** com ~10
+   buscas reais — se ficar em 13%, o espaço deixa de ser o gargalo que parece hoje.
+4. **REFAZER a prospecção de fornecedor.** É o `???` do pipeline e a decisão em aberto. Os scripts
    antigos foram apagados; a skill `prospectar-fornecedores` guarda o que se aprendeu e serve de
    base. Hipótese principal: o **bot de navegador do dono**, porque as falhas de 15/09 foram por
    bloqueio técnico (site só JS, 403), exatamente o que navegador resolve e `web_search` não.
    `src_suppliers` tem 55 linhas da prospecção antiga, incluindo 4 contatos achados à mão.
-3. **Fila de trabalho:** `v_src_marcas_a_prospectar`, 280 marcas com fabricante nacional. Topo por
+5. **Fila de trabalho:** `v_src_marcas_a_prospectar`, 277 marcas com fabricante nacional. Topo por
    venda confirmada: RelaxMedic (R$ 179 mil/mês, 1,8 ofertas), Paulo Cezar Enxovais (R$ 62 mil/mês),
    Multilaser (R$ 64,5 mil/mês).
-4. **O bot continua a detalhar** — fila em `v_src_asins_pendentes`, teto de 10.000/dia pela UI.
-5. **Escolher a próxima categoria a varrer** — a árvore já está mapeada em `v_src_categorias`
-   (nível 1–3, 396 subcategorias com %Amazon, ofertas, ticket e marcas). O candidato óbvio é
-   **`Casa › Móveis`**: 349 mil produtos, 3,8% de Amazon, 1,2 ofertas, ticket R$ 738. Ferramentas
-   ficou desaconselhada — nenhuma subcategoria abaixo de 25% de Amazon, exceto Materiais de Pintura.
-   Descer para o nível 4+ custa milhares de tokens; só vale num ramo escolhido.
-6. **Calibrar avaliação→venda** com os produtos que têm `monthly_sold` real — sem constante chutada.
-7. **Decidir sobre os 3.780 sem EAN** (43% do lote): ficam sem classificação de origem, e o filtro
+6. **O bot continua a detalhar** — fila em `v_src_asins_pendentes`, teto de 10.000/dia pela UI.
+7. **A árvore está mapeada até o nível 6** — 3.501 nós em `v_src_categorias`, com %Amazon,
+   ofertas, ticket e marcas. O mapeamento inteiro custou ~330 tokens. Livros, Jardim e Piscina e
+   eBooks Kindle ficaram de fora de propósito. Não há mais o que mapear no corte de 30 mil
+   produtos, exceto 10 nós de Moda que ninguém pediu.
+8. **Calibrar avaliação→venda** com os produtos que têm `monthly_sold` real — sem constante chutada.
+9. **Decidir sobre os 3.780 sem EAN** (43% do lote): ficam sem classificação de origem, e o filtro
    nacional não os alcança.
-8. **Marcas sem canal direto**: Littmann (3M), Kendall e BIC vendem só por distribuidor autorizado.
+10. **Marcas sem canal direto**: Littmann (3M), Kendall e BIC vendem só por distribuidor autorizado.
    Conferir o teto de custo antes de insistir.
-9. **Dívida técnica ainda aberta:**
+11. **Dívida técnica ainda aberta:**
    - `orders.ts` grava `items_synced: false` para todo pedido paginado, inclusive os que já tinham
      itens → qualquer reinício de backfill refaz tudo. Ideia: só marcar `false` quando `last_updated`
      mudou de fato. (Não morde mais no dia a dia agora que o backfill acabou, mas morde no próximo.)
