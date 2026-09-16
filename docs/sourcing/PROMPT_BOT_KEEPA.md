@@ -7,11 +7,15 @@ O `<TENANT_ID>` é `4b07f169-0fc0-4fef-b137-7dc9537fd0bd`.
 
 ---
 
-> **Antes de começar, confira o schema.** `src_candidates` tem 41 colunas desde a migration 0038
-> (15/09/2026). Se a sua inspeção mostrar menos que isso, ou se `raw` / `rank_drops_30` ainda
-> aparecerem, você está lendo cache velho do PostgREST — force o reload antes de seguir. Conferir
-> em vez de confiar neste documento é o comportamento certo; este aviso existe para você saber o
-> que esperar encontrar.
+> **Antes de começar, confira o schema.** `src_candidates` tem **41 colunas**, das quais você
+> escreve **40** — conferido em 16/09/2026, depois da migration 0050.
+>
+> A que você NÃO escreve é `origem_ean`: ela é **gerada pelo banco** a partir do prefixo GS1 do EAN
+> (789/790 = Brasil) e escrever nela dá erro. `brand_id` e a tabela `src_brands` não existem mais.
+>
+> Se a inspeção mostrar número diferente de 41, ou faltar alguma das 40 que você escreve, pare e
+> avise — aí é drift de verdade. Conferir em vez de confiar neste documento é o comportamento
+> certo; este aviso existe para você saber o que esperar encontrar.
 
 ## Objetivo
 
