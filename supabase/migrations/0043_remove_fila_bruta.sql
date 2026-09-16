@@ -1,0 +1,23 @@
+-- ============================================================
+-- 0043_remove_fila_bruta.sql — remove `v_src_marcas_sem_fornecedor`
+--
+-- Criada na 0034 como a fila de prospecção, substituída pela `v_src_marcas_a_prospectar` (0042).
+-- Não fica como "alternativa": fica como armadilha.
+--
+-- As duas têm nome parecido e respondem perguntas diferentes. A antiga ordena por contagem BRUTA de
+-- produtos, sem olhar a origem do EAN — e com o lote de 8.720 candidatos o topo dela é:
+--
+--     AIRCUTE    156 produtos → 0 com EAN brasileiro
+--     JOBST      136 produtos → 0
+--     CHARMKING  117 produtos → 0
+--
+-- Quem consultar por engano vai prospectar fornecedor brasileiro de marca chinesa. Duas views com
+-- nomes quase iguais, uma certa e uma perigosa, é o tipo de coisa que alguém usa errado daqui a
+-- três meses sem perceber — e o erro não dá mensagem nenhuma, só desperdiça o dia.
+--
+-- Nada em código depende dela: `fornecedores.mjs fila` foi repontado para a 0042, e a skill
+-- `prospectar-fornecedores` também. Sem `cascade`, de propósito: se algo ainda depender, o drop
+-- falha e avisa em vez de derrubar junto.
+-- ============================================================
+
+drop view if exists v_src_marcas_sem_fornecedor;

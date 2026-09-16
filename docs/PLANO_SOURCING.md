@@ -614,6 +614,63 @@ Rendimento por categoria, para calibrar a próxima escolha: Decoração 512, Cam
 Banho 225, Máscaras e Artigos Médicos 122, Organização 77, Médicos Domésticos 14, Mobilidade 7,
 Acessibilidade 2, Cozinha 1, Cuidados c/ Bebês 1.
 
+### Filtros do `/query` — a especificação vigente (revisada em 15/09/2026)
+
+Decisão do dono em 15/09, depois de ver o primeiro lote inteiro:
+
+```
+price                R$ 50 a 1.500        (era 50–800)
+rating               >= 4,0
+avaliações           SEM LIMITE           (era <= 300 — REMOVIDO)
+nº de ofertas        SEM LIMITE           (era >= 4 — REMOVIDO)
+Amazon na buy box    buyBoxStatsAmazon30_lte: 10
+marca                exclui ✜generic, ✜generico, ✜genérico
+productType          ["0"]
+```
+
+**Por que o filtro de ofertas caiu.** Ele tinha uma razão boa, que eu não tinha entendido: produto
+com oferta única costuma ser **marca própria com Brand Registry**, em que não dá para anunciar de
+jeito nenhum. Não era sobre concorrência, era sobre **o listing aceitar terceiro**.
+
+O que derrubou o filtro foi a medição do catálogo da Copespuma (72 produtos, export de marca sem
+filtro, 15/09): a base tinha achado **6**, e o filtro de ofertas respondia por **58 dos 66
+perdidos** — 34 sem buy box e 24 com 1 a 3 ofertas. Todo o resto somado dava 8. A distribuição:
+
+```
+33 produtos com 0 ofertas     14 com 1     7 com 2     5 com 3  │  5 com 4     8 com 5+
+                        ← o corte de 4 ficava aqui ────────────┘
+```
+
+Decisão do dono: **tirar, e separar depois.** `offer_count` vem no CSV da UI, então a pergunta
+"dá para revender?" se responde na análise, com o dado na mão, em vez de no filtro, às cegas. É a
+mesma lógica que valeu para o teto de avaliações: filtro do `/query` é de graça, mas o que ele
+corta não volta.
+
+⚠️ **Consequência a vigiar: volume e token.** O `/query` cobra 10 + 1 por 100 ASINs **devolvidos**,
+e o teto é 10.000 por busca (acima disso devolve subconjunto **sem avisar** — conferir
+`totalResults`). Sem o filtro de ofertas, uma categoria grande como Decoração (512 ASINs *com* o
+filtro) pode devolver milhares, e uma busca de 10.000 custa ~110 tokens — quase 2 h a 1 token/min.
+**Procedimento:** antes de puxar tudo, sondar com `perPage: 50` e ler `totalResults` (~11 tokens).
+Se estourar, fatiar por faixa de preço, não por subcategoria.
+
+**Por que o teto de avaliações caiu.** Ele nunca teve justificativa registrada — aparece só na
+medição do funil acima. E os dados do primeiro lote mostram que ele cortava o oposto do que
+interessa: dos 5 candidatos com 200+ un/mês confirmadas pela Amazon, **4 têm mais de 300
+avaliações** (Fibrasca com 4.839 e 3.472, Lorenzetti 615, Zagonel 529). Como `monthly_sold` só vem
+em 46% dos casos, avaliação alta é muitas vezes a **única** evidência de que o produto gira —
+filtrá-la removia a prova junto com o concorrente.
+
+O medo por trás do filtro (não entrar onde já há incumbente forte) continua legítimo, mas se
+resolve na **análise**, olhando `offer_count` e `amazon_sells`, não na busca. Filtro do `/query` é
+de graça, mas o que ele corta não volta.
+
+**O teto de preço subiu para R$ 1.500** — o lote anterior parou em R$ 989,90, e produto de ticket
+alto no nicho de saúde (cadeira de banho, andador, monitor) ficava de fora.
+
+⚠️ Os filtros acima **não foram aplicados de forma uniforme** nas 10 chamadas de 14/09: 128 dos 595
+ativos têm mais de 300 avaliações e 11 passam de R$ 800. Ou seja, a comparação de rendimento entre
+categorias daquele lote não é confiável — as chamadas não usaram o mesmo conjunto.
+
 ### Três problemas abertos, com diagnóstico
 
 **1. As categorias de Casa dominaram e são o nicho errado.** 65% do resultado veio de Decoração e
@@ -671,6 +728,16 @@ Opus 5: ~6k tokens de entrada por marca (o resultado da busca entra no contexto)
 135 marcas, mais o custo próprio da busca web (confirmar na tabela de preços antes de ligar).
 Usar Opus e não um modelo menor: a parte difícil não é ler a página, é **julgar** se aquele telefone
 é o canal de revenda ou o SAC — e errar isso significa abordar o número errado.
+
+**Estado em 14/09 (sessão 7):** o destino (`src_suppliers`) e o procedimento já existem, o job não.
+- `supabase/migrations/0034_fornecedores.sql` — `src_suppliers`, e a fila (hoje `v_src_marcas_a_prospectar`, 0042 — a
+  fila) e `v_src_fornecedores` (`marca | telefone | email | url_revenda | precisa_formulario`).
+  As três lições desta seção viraram CHECK: 0800 nunca entra em `whatsapp`, todo `whatsapp` exige
+  `whatsapp_evidencia`, e fixo é aceito (a Bia Enxovais atende WhatsApp em fixo).
+- `.claude/skills/prospectar-fornecedores/` — o procedimento completo, em lotes de 20 retomáveis.
+  **É a especificação executável do `srcSupplier.ts`**: quando o job for escrito, ele segue aquilo,
+  não um caminho paralelo.
+- `docs/sourcing/fornecedores.mjs` — `fila` | `upsert` | `listar`, validando antes de escrever.
 
 ## 10. Problemas e soluções
 

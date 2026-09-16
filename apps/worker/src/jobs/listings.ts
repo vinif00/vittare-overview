@@ -17,6 +17,7 @@ interface CatalogItem {
   asin: string;
   identifiers?: { marketplaceId: string; identifiers: { identifierType: string; identifier: string }[] }[];
   images?: { marketplaceId: string; images: { variant: string; link: string; height: number; width: number }[] }[];
+  summaries?: { marketplaceId: string; brand?: string; manufacturer?: string }[];
 }
 interface CatalogSearch { items: CatalogItem[] }
 
@@ -44,12 +45,16 @@ export async function syncListings() {
     const asins = [...new Set(rows.map((r) => r.asin).filter((a): a is string => !!a))];
     const idsByAsin = new Map<string, string[]>();
     const imageByAsin = new Map<string, string>();
+    const brandByAsin = new Map<string, string>();
     let failedBatches = 0;
     for (const part of chunk(asins, 20)) {
       try {
         const res = await spRequest<CatalogSearch>({
           op: "searchCatalogItems", path: "/catalog/2022-04-01/items",
-          query: { marketplaceIds: marketplaceId(), identifiersType: "ASIN", identifiers: part.join(","), includedData: "identifiers,images", pageSize: 20 },
+          // `summaries` traz `brand` — a marca segundo a própria Amazon. Vem na MESMA chamada, sem
+          // custo de rate limit, e é a única fonte confiável dela: o `sku_map` não tinha marca, e
+          // tentar deduzi-la do nome do SKU ou do título casava "Minha" com ca-MINHA-da.
+          query: { marketplaceIds: marketplaceId(), identifiersType: "ASIN", identifiers: part.join(","), includedData: "identifiers,images,summaries", pageSize: 20 },
         });
         for (const it of res.items ?? []) {
           const ids = it.identifiers?.flatMap((m) => m.identifiers) ?? [];
@@ -59,6 +64,9 @@ export async function syncListings() {
           const imgs = it.images?.flatMap((m) => m.images) ?? [];
           const main = imgs.find((i) => i.variant === "MAIN") ?? imgs[0];
           if (main?.link) imageByAsin.set(it.asin, main.link);
+          const sum = it.summaries?.find((x) => x.marketplaceId === marketplaceId()) ?? it.summaries?.[0];
+          const marca = sum?.brand ?? sum?.manufacturer;
+          if (marca) brandByAsin.set(it.asin, marca);
         }
       } catch (e) { failedBatches++; log.warn({ e: String(e), asins: part }, "catalog lookup failed for batch"); }
     }
@@ -69,13 +77,16 @@ export async function syncListings() {
     const { data: products } = await db().from("v_products").select("product_id, ean").eq("tenant_id", tenantId);
     const productByEan = new Map((products ?? []).filter((p) => p.ean).map((p) => [norm(String(p.ean)), p.product_id]));
 
-    // Imagem principal (sempre atualiza; não depende de vínculo)
-    let withImage = 0;
+    // Imagem e marca (sempre atualizam; não dependem de vínculo com a nota)
+    let withImage = 0, withBrand = 0;
     for (const r of rows) {
       const image_url = r.asin ? imageByAsin.get(r.asin) : undefined;
-      if (!image_url) continue;
-      withImage++;
-      await db().from("sku_map").update({ image_url }).eq("tenant_id", tenantId).eq("seller_sku", r.seller_sku);
+      const brand = r.asin ? brandByAsin.get(r.asin) : undefined;
+      if (!image_url && !brand) continue;
+      if (image_url) withImage++;
+      if (brand) withBrand++;
+      await db().from("sku_map").update({ ...(image_url ? { image_url } : {}), ...(brand ? { brand } : {}) })
+        .eq("tenant_id", tenantId).eq("seller_sku", r.seller_sku);
     }
 
     let linked = 0, withEan = 0;
@@ -91,6 +102,6 @@ export async function syncListings() {
       const patch = product_id ? { ean, product_id } : { ean };
       await db().from("sku_map").update(patch).eq("tenant_id", tenantId).eq("seller_sku", r.seller_sku).is("product_id", null);
     }
-    log.info({ listings: rows.length, withEan, withImage, linked, failedBatches }, "listings mapped");
+    log.info({ listings: rows.length, withEan, withImage, withBrand, linked, failedBatches }, "listings mapped");
   });
 }

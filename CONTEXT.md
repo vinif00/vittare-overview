@@ -3,6 +3,20 @@
 > Leia este arquivo inteiro antes de qualquer alteração. Ele é a memória do projeto.
 > Atualize a seção "Histórico" e "Próximos passos" ao final de cada sessão de trabalho.
 
+## ⚠️ Números anteriores a 15/09/2026 estão obsoletos
+
+O dono subiu o **histórico completo de compras** em 15/09. Toda contagem, valor e percentual que
+este arquivo registrava antes disso foi medido com histórico PARCIAL e **não vale mais**.
+
+O caso que revelou isso: o `SHIAFOOT-VIT` constava como "1.344 compradas contra 165 vendidas, com
+~10% de devolução", e foi tratado como problema por dois dias. Com o histórico completo são **1.030
+vendidas**, 307 em estoque (fecha com as compras), R$ 172 mil de receita, 17,1% de margem e **0,5%
+de devolução** — é o produto que mais gira na conta. As três afirmações estavam erradas.
+
+Os blocos afetados foram limpos: sobrou a **causa** de cada achado (que continua válida e gerou
+migrations reais), e saíram os **números**. Onde ler um valor antigo em algum canto, desconfie e
+recalcule antes de usar.
+
 ## O que é
 
 Dashboard privado para gerenciar uma conta de vendedor na **Amazon Brasil** (marketplace `A2Q3Y263D00KWC`).
@@ -83,37 +97,104 @@ amz-dash/
     └─ lib/format.ts         ← BRL, %, datas
 ```
 
-## Sourcing — Fase 1 em andamento (14/09/2026, sessão 6)
+## Sourcing — Fase 1: o que a sessão 6 estabeleceu (14/09/2026)
 
-Frente nova, iniciada de verdade. **Leia `docs/PLANO_SOURCING.md` §9.1 e §9.2 antes de tocar nela** —
-lá está o passo a passo, tudo o que foi medido da API do Keepa e os três problemas abertos.
+⚠️ **Os dados desta sessão foram descartados e refeitos em 15/09** (filtros não uniformes, ver a
+seção seguinte). O que permanece é o DESENHO, e ele continua valendo:
 
-**Migration `0032_sourcing.sql` aplicada**: `src_candidates`, `src_brands` e a view
-`v_src_candidates`, que calcula o **teto de custo** (quanto dá para pagar ao fornecedor e ainda ter
-20% ou 30% de margem) usando comissão e taxa FBA reais do Keepa + `settings.tax_pct`. Sem score e
-sem ordenação, por decisão do dono: **sem preço de custo não existe margem**, e ordenar por proxy
-dá falsa precisão. A ordem nasce na Fase 3.
+**Migration `0032_sourcing.sql`**: `src_candidates`, `src_brands` e `v_src_candidates`, que calcula
+o **teto de custo** — quanto dá para pagar ao fornecedor e ainda ter 20% ou 30% de margem. **Sem
+score e sem ordenação**, por decisão do dono: sem preço de custo não existe margem, e ordenar por
+proxy dá falsa precisão.
 
-**Estado dos dados:** 595 candidatos ativos (de 1.223 buscados), 135 marcas, 6 fornecedores com
-contato. Detalhe do rendimento por categoria e do que falta: `PLANO_SOURCING.md` §9.2.
+**O fluxo que barateia tudo, por ideia do dono:** a **API devolve só os ASINs** (o `/query` custa 11
+tokens por página e os filtros são de graça) e o **detalhe vem da UI do Keepa**, que usa a
+assinatura do site, cota separada. Para 1.000 produtos são 20 tokens em vez de 2.020 — o `/product`
+custa 2 por item, a 1 token/min. Hoje quem faz o passo da UI é o bot do dono.
 
-**O fluxo que funciona** (e que o `srcDiscover.ts` deve seguir quando virar job): a **API devolve só
-os ASINs** — filtro no Finder é grátis e o detalhe pela API custaria 2 tokens/produto a 1 token/min —
-e o **detalhe vem da UI do Keepa**, que usa a assinatura do site, cota separada. Para 1.000 produtos
-são 20 tokens em vez de 2.020. Scripts prontos em `docs/sourcing/`:
-- `importar-keepa-csv.mjs` — lê o CSV exportado da UI e preenche `src_candidates` (upsert)
-- `filtrar-importados.mjs` — marca como descartado o que não tem EAN brasileiro (roda em simulação;
-  grava com `--aplicar`)
+A conta repõe **1 token/min**, bucket de 60. A API **executa mesmo sem saldo e fica negativa**;
+espera-se `|tokensLeft|` minutos. Não fatiar lote: pedir tudo e dormir. `/token` é de graça, então
+dá para sondar o saldo à vontade — e `perPage` cobra pelo que VOLTA, não pelo que se pede.
 
-**`KEEPA_API_KEY` está no `.env` local; falta copiar para o Railway** quando o job subir.
-A conta repõe **1 token/min** — a API executa mesmo sem saldo e fica negativa; espera-se
-`|tokensLeft|` minutos. Não fatiar lote: pedir tudo e dormir.
+⚠️ **O proxy de avaliações quebra em silêncio** quando a série tem degrau (caso real: 1.732
+avaliações/mês calculadas para uma cortina, porque a Amazon reagrupou variações). Desde a 0038 as
+quatro janelas são gravadas cruas e `v_src_candidates.reviews_serie_ok` valida a monotonicidade —
+série não monotônica não deve virar número. E **não converter avaliação em unidade vendida com
+constante chutada**: já produziu uma cortina de R$ 144 vendendo 4.780 un/mês.
 
-⚠️ **Três coisas para não repetir**, detalhadas no plano: as categorias de Casa dominaram o
-resultado e são o nicho errado (suspeita: o filtro de ≥4 ofertas mata categoria de nicho); o proxy
-de avaliações **quebra em silêncio** quando a série tem degrau (caso real: 1.732 avaliações/mês
-calculadas para uma cortina); e **não converter avaliação em unidade vendida com constante
-chutada** — há 272 produtos com o dado real da Amazon para calibrar.
+**`KEEPA_API_KEY` está no `.env` da raiz; falta copiar para o Railway** quando virar job.
+
+## Sourcing — estado em 15/09/2026 (sessão 8)
+
+### O pipeline que existe e funciona
+
+```
+buscar-keepa.mjs  →  src_searches             ASINs achados, com filtros e custo em token
+   bot do dono    →  src_candidates           o produto detalhado (29 colunas do Product Viewer)
+                  →  src_brands               a marca, como o Keepa devolveu
+   0039 / 0042    →  v_src_marcas_a_prospectar  330 marcas com fabricante NACIONAL, priorizadas
+       ???        →  src_suppliers            A PROSPECÇÃO — vai ser refeita
+```
+
+**Números:** 5 varreduras gravadas, **8.740 ASINs**, **8.720 candidatos** detalhados pelo bot,
+2.781 marcas, **280 marcas** na fila qualificada, 55 fornecedores (de uma prospecção que será
+refeita).
+
+### As decisões de filtro, e por que mudaram
+
+A varredura de 14/09 foi **descartada e refeita**. Os filtros de então não tinham sido aplicados de
+forma uniforme, e dois deles cortavam justamente o que interessa:
+
+| filtro | era | virou | por quê |
+|---|---|---|---|
+| preço | R$ 50–800 | **R$ 50–1.500** | ticket alto de saúde ficava fora |
+| avaliações | ≤ 300 | **sem limite** | 4 dos 5 campeões de venda tinham >300; o filtro cortava a prova de que o produto gira |
+| nº de ofertas | ≥ 4 | **sem limite** | ver abaixo |
+
+**O filtro de ofertas custava 60× o nicho do dono.** Ele tinha razão de ser — produto com oferta
+única costuma ser marca própria com Brand Registry, em que não dá para anunciar. Mas medido contra
+o catálogo completo da Copespuma (72 produtos, export de marca sem filtro), a base tinha achado
+**6**, e o filtro respondia por **58 dos 66 perdidos**. Nas 5 categorias de Saúde: Acessibilidade
+devolvia 2 de 1.171 reais, Mobilidade 7 de 465. Decisão do dono: tirar e separar depois, com
+`offer_count` na mão — filtro do `/query` é de graça, mas o que ele corta não volta.
+
+### O que virou SQL, e por quê
+
+`origem_ean` (0039) é **coluna gerada**: classifica o prefixo GS1 e se corrige sozinha. Era script
+que GRAVAVA `status='descartado'` — e com 3.780 dos 8.720 sem EAN, marcava todos como "produto
+importado", afirmação falsa. Como coluna calculada, `sem_ean` é o que é: desconhecido.
+
+`v_src_marcas_a_prospectar` (0042) conta **só produtos de EAN brasileiro**. A fila anterior ordenava
+por contagem bruta e punha no topo AIRCUTE (156 produtos), JOBST (136) e CHARMKING (117) — nenhuma
+com um único produto nacional. Removida na 0043 para não ser usada por engano.
+
+`sku_map.brand` (0041) vem do **Catalog Items da Amazon** (`summaries.brand`, na mesma chamada que o
+`listings` já fazia). Antes a marca dos SKUs do dono era deduzida do título, e casava "Minha" com
+ca-MINHA-da, "MINI" com alu-MINI-o, "MOBIL" com i-MOBIL-izadora: de 32 marcas apontadas como "já
+vendo dessa", 2 eram verdade — e a mais valiosa (PA MED, 69 produtos) não era achada. Lição:
+**quando o casamento aproximado precisa de regra sobre regra, falta chave, não esperteza.**
+
+⚠️ **O `brand` da Amazon diz o que o ANÚNCIO declara, não quem fabrica.** O SKU `201901-almpratica`
+é uma almofada Perfetto e a Amazon registra a marca como "Jheppbay" — mesma marca de pilhas de
+aparelho auditivo e de um nebulizador. É ruído aceito: o dono decidiu conviver com isso.
+
+### A prospecção de fornecedor VAI SER REFEITA
+
+Os scripts foram apagados (`fornecedores.mjs`, `normalizar-marcas.mjs`, `filtrar-importados.mjs`,
+`importar-keepa-csv.mjs`) — os três primeiros porque viraram view, o último porque o bot faz.
+**`src_suppliers` continua com as 55 linhas**, incluindo 4 contatos que o dono achou à mão
+(Camesa, Laço Bebê, Zagonel, BIC) e que não voltam sozinhos.
+
+A skill `.claude/skills/prospectar-fornecedores/` foi **mantida**: ela não é o encanamento, é o que
+se aprendeu — o padrão de busca que funciona ("seja um revendedor"/"televendas", nunca "contato"),
+a regra do 0800, a da evidência de WhatsApp, e as armadilhas medidas (resumo de busca inventa
+telefone; diretório erra o canal; canal de transmissão do WhatsApp não é contato; 8 dígitos não é
+número truncado quando a fonte é o próprio WhatsApp).
+
+**A hipótese para o desenho novo:** o bot de navegador do dono. Das marcas em que a prospecção
+automática falhou em 15/09, **cinco falharam por bloqueio técnico** (Zagonel só JS, Camesa 403,
+lojaelba 403, Deca 403, Docol) — e o dono resolveu três em segundos com o navegador aberto. O bot
+tem navegador de verdade e já lê e escreve no Supabase.
 
 ## Estado atual (13/09/2026, sessão 5 — leia isto primeiro)
 
@@ -150,9 +231,10 @@ A **migration 0027** cria a política de retenção (`raw_retention`), a funçã
 `prune` (cron 04:45). **Falta aplicar, e falta o `VACUUM FULL` manual** — é ele que devolve o disco;
 `delete`/`update` só marcam as linhas como mortas. O passo está no rodapé da 0027.
 
-**R$ 46,6 mil de margem fantasma.** Com o P&L enxergando o ano inteiro, apareceram **743 vendas com
-custo ZERO** (R$ 73,2 mil de receita). Três causas distintas, e só a primeira é bug:
-1. (R$ 28,9 mil) **SKUs que não existiam em `sku_map`**: `BUBA-TAPETEARCOIRIS`, `BUBA-BENTOBOX`,
+**Vendas com custo zero — a causa, não os números.** ⚠️ As contagens e valores que este bloco
+trazia foram medidos com histórico PARCIAL e não valem mais (ver o aviso no topo do arquivo).
+O diagnóstico estrutural continua válido, e é o que importa. Três causas, e só a primeira era bug:
+1. **SKUs que não existiam em `sku_map`**: `BUBA-TAPETEARCOIRIS`, `BUBA-BENTOBOX`,
    `BUBA-TAPETEBABYDINO`, `BUBA-TAPETEMAR-VT`, `OU-GUARDABAMBU-VT`, `HIPBANDFL64-VIT`. O `listings`
    só traz anúncio **ativo**; anúncio encerrado some do relatório e as vendas ficam. Como o custo
    nasce de `sku_map → product_id → lote`, essas vendas nunca teriam custo — e Configurações nem
@@ -161,9 +243,7 @@ custo ZERO** (R$ 73,2 mil de receita). Três causas distintas, e só a primeira 
    **migration 0028** faz o mesmo para o histórico + cria `v_sku_sem_vinculo`.
 2. 6 SKUs em `sku_map` com `product_id` nulo (`ADIP-SUPER-FBA`, `DOHLER-BRANCA`, `DOHLER-ROSA-CLARO`,
    `DOHLER-ROSA-ESCURO`, …) — vinculáveis pela tela hoje; é decisão de cadastro, não código.
-3. 19 vendas com vínculo certo e fila FIFO esgotada — resíduo esperado.
-O mês com mais unidades sem custo é **maio/2026** (128), não os antigos: não é só "histórico
-anterior às notas".
+3. Vendas com vínculo certo e fila FIFO esgotada — resíduo esperado.
 
 **Conferência do FIFO ainda não feita.** `v_cost_compare_monthly`/`_product` liam `v_sale_cost` ao
 vivo (reconstrói a fila dos dois canais a cada SELECT) e estouravam o timeout. A **migration 0029**
@@ -237,19 +317,19 @@ ou seja, se sustentou. O valor do FIFO aparece **mês a mês**, onde a diferenç
 linha MY BABY (custo subiu de ~R$ 146 para R$ 160 → FIFO cobra menos, +R$ 14,9 mil de margem) e
 SHIAFOOT no sentido inverso (FIFO R$ 89,48 contra reposição R$ 80,00 em 1.021 un → −R$ 9.679).
 
-### ⚠️ 454 unidades sem lastro na Amazon (3,6%) — e a causa não é falta de nota
+### Unidades sem lastro: a causa é produto duplicado no cadastro, não falta de nota
 
-Duas concentram 360 delas, e **o problema é produto duplicado no cadastro das notas**:
+⚠️ As contagens deste bloco são de histórico PARCIAL e não valem mais. A **causa** vale, e foi o
+que gerou a migration 0030:
 
-- **ALMOFADA SHIATSU BASIC** — 204 de 309 sem lastro. Está partida em dois `product_id`:
+- **ALMOFADA SHIATSU BASIC** — está partida em dois `product_id`:
   `7898944749627` (EAN, 1 lote de 105 un em jul/2026, é o que tem o SKU `ALMOFSHIATSU`) e
   `FORN:14243761000189:550B` (3 lotes, **285 un**, out/2025→jan/2026, **sem SKU nenhum**). É o mesmo
   produto: parte das notas veio sem GTIN e a `nfe_product_key()` (0007) caiu para `FORN:cnpj:codigo`.
-  **285 un × R$ 89 = R$ 25.365 — exatamente o valor que este arquivo listava como "Almofada Shiatsu
-  comprada e nunca vinculada a anúncio" em capital parado.** Não é capital parado: é contagem dupla.
-- **ANDADOR ARTICULADO - 3 BARRAS** — 156 de 352 sem lastro, mas aqui os 196 comprados estão todos
-  num `product_id` só. Ou existe outro cadastro duplicado com nome diferente, ou vende mais do que
-  compra de verdade. Não investigado.
+  O valor que este arquivo listava como "Almofada Shiatsu comprada e nunca vinculada a anúncio"
+  em capital parado era exatamente esse lote. **Não é capital parado: é contagem dupla.**
+- **ANDADOR ARTICULADO - 3 BARRAS** — sem lastro com os comprados todos num `product_id` só. Ou
+  existe outro cadastro duplicado com nome diferente, ou vende mais do que compra. Não investigado.
 - **BANQUETA DE HIGIENIZACAO D1** (`BCO-D1-VIT`) — 20 vendidas, **zero lotes**, custo R$ 0,00.
 
 **Resolvido pela migration 0030 (`product_aliases`)** — escrita em 13/09, **falta aplicar**.
@@ -330,9 +410,8 @@ Conferência que dá confiança: no período com as duas fontes, as cobranças s
   aparece zerado de set/2025 a mar/2026 — ou não havia campanha, ou o faturamento não capturava.
   Total do ano: só R$ 1.528, então distorce pouco. A tela avisa quando o período tem dado sem API.
 - **4 anúncios do ML sem `product_id`** (6 linhas em `ml_items`, porque um tem 3 variações).
-  Impacto medido: **23 vendas, R$ 3.005 de receita, R$ 1.793 de margem sem custo** — pequeno em
-  valor absoluto perto dos R$ 46,6 mil da Amazon, mas são **14% da margem anual do ML** (R$ 12.445).
-  São 25 das 872 vendas do canal (2,9%). Candidatos procurados nas notas:
+  ⚠️ O impacto medido era de histórico parcial; recalcular antes de usar. Os candidatos procurados
+  nas notas continuam valendo:
   - `MLB4204337405` *Elevador Assento Vaso Sit 5* → **`FORN:17809349000171:SITV`** "ELEVADOR DE
     ASSENTO SANITARIO SIT V CARCI" (2 un, R$ 189). "Sit 5" e "SIT V" são o mesmo (V romano);
     candidato forte, confirmar e vincular.
@@ -604,21 +683,32 @@ Ajustes feitos na sessão 2 por causa disso:
    custou mais caro nesta sessão: quando um produto se parte em dois cadastros ou uma nota deixa de
    entrar, esse alerta enxerga o sintoma em até um dia. Sem ele, tudo isso só aparece meses depois,
    numa revisão manual — foi exatamente o que aconteceu com a Almofada Shiatsu e o Andador.
-3. **Procurar as notas do Andador Hidrolight (dez/2025 → mar/2026)** — 156 unidades sem lastro, o
-   maior buraco restante. Ver o diagnóstico em "Dois casos que NÃO são duplicidade de cadastro".
+3. **Procurar as notas do Andador Hidrolight (dez/2025 → mar/2026)** — conferir se ainda falta
+   lastro depois do histórico completo; a contagem antiga não vale mais.
 4. **Vincular o que sobrou**, com o impacto já medido: no ML, `MLB4204337405` → `FORN:…:SITV`
    (candidato forte); na Amazon, `ADIP-SUPER-FBA` → `7908598900661` (confirmar). O kit `DOHLER-*`
    depende da decisão sobre kit de 2 produtos e ficou de fora por escolha do dono.
 
-### Sourcing — onde retomar (14/09)
-1. **Contatos das 129 marcas restantes.** Feito à mão consome a sessão inteira; o certo é o job
-   `srcSupplier.ts` com o server tool `web_search` (~US$ 4–6 para as 135, ver `PLANO_SOURCING.md`
-   §9.2). Se quiser resultado rápido antes disso, fazer só as ~10 do nicho de saúde à mão.
-2. **Corrigir o proxy de avaliações** (validação de monotonicidade) antes de confiar em qualquer
-   ranking por demanda.
-3. **Calibrar avaliação→venda** com os 272 produtos que têm `monthly_sold` real.
-4. **Testar se o filtro de ≥4 ofertas é o que mata as categorias de nicho** — 11 tokens respondem.
-5. **Dívida técnica ainda aberta:**
+### Sourcing — onde retomar (15/09)
+1. **Nada pendente de migration** — 0034 a 0043 aplicadas.
+2. **REFAZER a prospecção de fornecedor.** É o `???` do pipeline e a decisão em aberto. Os scripts
+   antigos foram apagados; a skill `prospectar-fornecedores` guarda o que se aprendeu e serve de
+   base. Hipótese principal: o **bot de navegador do dono**, porque as falhas de 15/09 foram por
+   bloqueio técnico (site só JS, 403), exatamente o que navegador resolve e `web_search` não.
+   `src_suppliers` tem 55 linhas da prospecção antiga, incluindo 4 contatos achados à mão.
+3. **Fila de trabalho:** `v_src_marcas_a_prospectar`, 280 marcas com fabricante nacional. Topo por
+   venda confirmada: RelaxMedic (R$ 179 mil/mês, 1,8 ofertas), Paulo Cezar Enxovais (R$ 62 mil/mês),
+   Multilaser (R$ 64,5 mil/mês).
+4. **O bot continua a detalhar** — fila em `v_src_asins_pendentes`, teto de 10.000/dia pela UI.
+5. **Mapear a árvore de categorias de 1º nível** (1 token). As 10 varridas foram herdadas da sessão
+   6 sem lista de alternativas: `Casa › Móveis` (colchões), `Bebês` e `Esporte` apareceram por
+   acidente nos dados e nunca foram buscados.
+6. **Calibrar avaliação→venda** com os produtos que têm `monthly_sold` real — sem constante chutada.
+7. **Decidir sobre os 3.780 sem EAN** (43% do lote): ficam sem classificação de origem, e o filtro
+   nacional não os alcança.
+8. **Marcas sem canal direto**: Littmann (3M), Kendall e BIC vendem só por distribuidor autorizado.
+   Conferir o teto de custo antes de insistir.
+9. **Dívida técnica ainda aberta:**
    - `orders.ts` grava `items_synced: false` para todo pedido paginado, inclusive os que já tinham
      itens → qualquer reinício de backfill refaz tudo. Ideia: só marcar `false` quando `last_updated`
      mudou de fato. (Não morde mais no dia a dia agora que o backfill acabou, mas morde no próximo.)
@@ -655,19 +745,25 @@ Ajustes feitos na sessão 2 por causa disso:
 3. **Decisões de negócio pendentes** (do dono, não de código):
    - `DOHLER-BRANCA` é um kit de 2 produtos diferentes das notas (toalha banho + rosto) — o modelo só aceita um
      produto por SKU; decidir como tratar.
-   - R$ 95.996 em 54 produtos comprados e nunca vinculados a anúncio (Almofada Shiatsu R$ 25.365, Banco de banho
-     R$ 11.584, Tapete Baby R$ 10.014, Bento Box R$ 9.804). Vendem em outro canal ou é capital parado?
-     **Parcialmente resolvido em 13/09**: a Almofada Shiatsu (R$ 25.365) NÃO é capital parado — é o mesmo
-     produto duplicado em dois `product_id` por falta de GTIN em parte das notas (ver "Revisão do FIFO").
-     Tapete Baby e Bento Box eram SKUs sem anúncio ativo, vinculados na mesma sessão. Vale reconferir a
-     lista inteira antes de tratar qualquer um deles como capital parado.
-   - Produtos vendendo no prejuízo: `coccix-supermedy` (−R$ 199 em 30 un, buy box 73% → faltam R$ 6,65/un),
-     `MBA024-VIT` (−R$ 214,99), `MARTELOBUCK-ML` (prejuízo em toda venda), Tipoia Velpeau M no ML (ACOS 103%).
-   - `SHIAFOOT-VIT`: 1.344 unidades compradas contra 165 vendidas; taxa de devolução ~10% (4 de 5 devoluções não
-     voltaram vendáveis, motivo `QUALITY_UNACCEPTABLE`/`DEFECTIVE`). Investigar a causa das devoluções vale mais
-     que mexer no preço.
-4. **Devoluções**: hoje só a Amazon tem regra (0013). Verificar se ~10% é padrão da conta — se for, muda a margem de
-   tudo, e hoje o reembolso aparece diluído no dia em que cai.
+   - **Produtos comprados e nunca vinculados a anúncio** — a lista e os valores eram de histórico
+     parcial e não valem mais. O que ficou provado é que parte do que parecia capital parado era
+     **contagem dupla** (mesmo produto em dois `product_id`, por falta de GTIN em parte das notas),
+     e parte era SKU sem anúncio ativo. Refazer a lista antes de tratar qualquer item como parado.
+   - **Produtos vendendo no prejuízo** — `coccix-supermedy`, `MBA024-VIT`, `MARTELOBUCK-ML` e a
+     Tipóia Velpeau M no ML. Os valores anotados eram de histórico parcial; a lista de nomes
+     provavelmente continua, os números não. `MBA024-VIT` acumula os dois problemas: prejuízo e
+     metade das devoluções não voltando vendável.
+   - ~~`SHIAFOOT-VIT`: 1.344 compradas contra 165 vendidas, devolução ~10%~~ — **ERA ARTEFATO DE HISTÓRICO
+     PARCIAL. Conferido em 15/09 com o histórico completo: 1.344 compradas, 1.030 VENDIDAS, 307 em estoque
+     (1.030+307 = 1.337, fecha com as 7 perdidas). Receita líquida R$ 172.263, margem R$ 29.380 (17,1%).
+     É o produto que MAIS GIRA na conta, não capital parado — e o custo caiu de R$ 97 para R$ 80 ao longo
+     dos 8 lotes.** A devolução é **0,5%** (5 em 1.030), não 10%. Continua verdade que, quando devolve,
+     4 de 5 não voltam vendáveis — mas nessa proporção custa ~4 unidades por ano, não justifica investigação.
+     **O que sobra de aberto:** reembolsos somam R$ 8.909 (5,2% da receita), mais do que 5 devoluções físicas
+     explicam — há reembolso sem retorno de mercadoria. Isso sim vale olhar.
+4. **Devoluções**: hoje só a Amazon tem regra (0013). Medido em 15/09 sobre 88 devoluções de 29 SKUs
+   (jul–set): **56 voltam `SELLABLE` (64%)**. Os piores são `BIC0948-VIT` (55% não-vendáveis),
+   `MBA024-VIT` (50%) e `B20-BANHO-SUPERMEDY` (42%). O ~10% que se temia NÃO é padrão da conta.
 5. Fase E do ML (webhooks) e backfill de `returns`/`traffic` além das janelas atuais: não iniciados.
 
 ## Próximos passos antigos (sessões 1 e 2)
@@ -718,6 +814,41 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-14** — Sessão 7 (Claude Code): **Fase 2 do sourcing montada** — migration `0034`
+  (`src_suppliers` + as duas views), a skill `prospectar-fornecedores` e
+  `docs/sourcing/fornecedores.mjs`. O que aprendemos prospectando 6 marcas à mão virou CHECK no
+  banco: `whatsapp` recusa 0800 (é SAC de consumidor, não canal de revenda), exige evidência de que
+  o número atende WhatsApp, e aceita fixo — porque o melhor fornecedor do lote atende WhatsApp em
+  fixo. O formulário "Seja um Revendedor" ganhou colunas próprias em vez de virar "sem contato".
+  De quebra, o `401 Invalid API key` que travou a sessão era o leitor de `.env` caseiro engolindo o
+  comentário inline da linha da chave — não rotação. Corrigido em `docs/sourcing/env.mjs`, agora
+  compartilhado pelos três scripts. **0034 aplicada pelo dono** no fim da sessão.
+
+- **2026-09-15** — Sessão 8 (Claude Code): **o pipeline de sourcing foi refeito de ponta a ponta.**
+  A varredura de 14/09 foi descartada (filtros não uniformes) e refeita com filtros novos: sem teto
+  de avaliações, **sem filtro de ofertas** e preço até R$ 1.500. O filtro de ofertas custava **60× o
+  nicho** — medido contra o catálogo completo da Copespuma, respondia por 58 de 66 produtos
+  perdidos. Resultado: **8.740 ASINs** contra 146 nas mesmas 5 categorias.
+  O bot do dono assumiu o detalhamento (lê `v_src_asins_pendentes`, exporta no Keepa, grava em
+  `src_candidates`) e carregou **8.720 candidatos**. Migrations 0034–0043: histórico de buscas,
+  schema alinhado ao export real, `origem_ean` como coluna gerada, marca dos SKUs vinda do Catalog
+  Items da Amazon, e a fila qualificada por EAN brasileiro (2.714 → 280 marcas).
+  Três correções de método que valem mais que o código: **filtro de busca é de graça mas o que ele
+  corta não volta**; **classificação derivada é coluna calculada, não estado gravado**; e **quando o
+  casamento aproximado precisa de regra sobre regra, falta chave, não esperteza** (a marca existia
+  na Amazon o tempo todo). A prospecção de fornecedor **será refeita**.
+  Antes disso, na mesma sessão: **dois lotes de prospecção — 35 marcas gravadas**,
+  10 com WhatsApp comercial verificado, 103 ainda na fila. E o **teto de custo passou a usar a
+  conta real** (0036): comissão 13,5%, frete R$ 6 acima de R$ 79, imposto 9,5% e ads 4% — os ads
+  não existiam na fórmula. Primeira marca testada de ponta a ponta foi a **Camesa**: com os preços
+  do B2B na mão, 4 dos 5 produtos não fecham e um dá prejuízo — o pipeline entregou a resposta que
+  se esperava dele, que é dizer "não" cedo. Ver "Sourcing — Fase 2" para os achados.
+  Dois ajustes nasceram do lote: o PostgREST recusa lote cujas linhas não tenham as mesmas chaves
+  (`fornecedores.mjs` agora completa com `null`, que é o valor certo — significa "não achei"), e a
+  `como_abordar` da 0034 ignorava `contato_preferencial` (migration `0035`, falta aplicar).
+  A regra do 0800 se pagou duas vezes: barrou o número que a Kacyumara rotula como WhatsApp, e
+  separou o 0800 de lojista da Karsten e da Duoflex do 0800 de consumidor.
+
 - **2026-09-14** — Sessão 6 (Claude Code): **frente de sourcing saiu do papel.** Plano completo em
   `docs/PLANO_SOURCING.md`, com o desenho em 7 estágios, as regras de segurança do WhatsApp e o
   limite de que a IA não negocia. O Keepa foi testado contra a conta real e **aprovado** (8/8 ASINs
@@ -747,8 +878,9 @@ Ajustes feitos na sessão 2 por causa disso:
   `refresh_dashboard()` falhou como estrutural, não como azar: o site passou o dia com a foto
   anterior ao backfill (`mv_order_item_margin` em 2.725 de ~11.276 linhas) → **0026** quebra o
   refresh em um passo por função. Com as matviews em dia, apareceram os dois achados da sessão:
-  **743 vendas com custo zero** (R$ 46,6 mil de margem fantasma), causadas sobretudo por SKUs que
-  vendem mas não têm anúncio ativo e por isso nunca entravam no `sku_map` → **0028** + `seedSkuMap()`;
+  **vendas com custo zero** (os totais que se anotou eram de histórico parcial), causadas sobretudo
+  por SKUs que vendem mas não têm anúncio ativo e por isso nunca entravam no `sku_map` → **0028**
+  + `seedSkuMap()`;
   e o **banco acima do limite do free tier** (0,513 de 0,5 GB), com 77% de `financial_events` sendo
   uma coluna `raw` que nenhuma view lê e que é duplicada por tipo de taxa → **0027** (retenção +
   job `prune`). **0029** põe as views de conferência do FIFO para ler o cache, destravando a revisão
