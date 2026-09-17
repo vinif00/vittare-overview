@@ -1,61 +1,346 @@
 import { getProductSummary, getSkuMap, getSkuPricing, getLastPriceChanges } from "@/lib/queries";
-import { PricingTable } from "@/components/PricingTable";
+import { setSkuPrice } from "@/app/(app)/produtos/actions";
+import { SubmitButton } from "@/components/SubmitButton";
 import { Empty } from "@/components/Empty";
+import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
-import { money, n, pct } from "@/lib/format";
+import { RecompraSimulador } from "@/components/RecompraSimulador";
+import { money, n, pct, ago } from "@/lib/format";
 
-const levelClass: Record<string, string> = { critical: "bg-neg-soft text-neg", warning: "bg-warn-soft text-warn", ok: "bg-pos-soft text-pos", no_sales: "bg-bg text-muted" };
+const levelClass: Record<string, string> = {
+  critical: "bg-neg-soft text-neg",
+  warning: "bg-warn-soft text-warn",
+  ok: "bg-pos-soft text-pos",
+  no_sales: "bg-bg text-muted",
+};
+
+const tone = (v: number | null | undefined) =>
+  v == null ? "text-muted" : v < 0 ? "text-neg" : v < 0.08 ? "text-warn" : "text-pos";
 
 export default async function ProductsPage() {
-  const [rows, skus, pricing, changes] = await Promise.all([getProductSummary(), getSkuMap(), getSkuPricing(), getLastPriceChanges()]);
+  const [rows, skus, pricing, changes] = await Promise.all([
+    getProductSummary(),
+    getSkuMap(),
+    getSkuPricing(),
+    getLastPriceChanges(),
+  ]);
+
   const imageBySku = new Map(skus.map((s) => [s.seller_sku, s.image_url]));
+  const pricingBySku = new Map(pricing.map((p) => [p.seller_sku, p]));
   const missing = rows.filter((r) => r.avg_unit_cost == null);
+  const workerConfigured = !!process.env.WORKER_URL && !process.env.WORKER_URL.includes("PLACEHOLDER");
+  const lastPricingFetch = pricing.map((r) => r.fetched_at).filter(Boolean).sort().at(-1);
+
+  const totRevenue = rows.reduce((s, r) => s + (r.revenue30 ?? 0), 0);
+  const totMargin = rows.reduce((s, r) => s + (r.gross_margin30 ?? 0), 0);
+  const totUnits = rows.reduce((s, r) => s + (r.units30 ?? 0), 0);
+  const bbMine = pricing.filter((p) => p.my_is_buybox === true).length;
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Produtos <span className="text-muted font-normal text-base">últimos 30 dias</span></h1>
-        <a href="#precos" className="text-sm text-accent hover:underline">↓ Preço e oferta em destaque</a>
+        <div>
+          <h1 className="text-xl font-semibold">Produtos e Preços · Amazon</h1>
+          <p className="text-xs text-muted mt-0.5">
+            Dados unificados de desempenho (30 dias), Buy Box, preços concorrentes e estoque por SKU
+            {lastPricingFetch && ` · preços atualizados ${ago(lastPricingFetch)}`}
+          </p>
+        </div>
       </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Kpi label="Receita 30d" value={money(totRevenue)} hint={`${n(totUnits)} un. vendidas`} />
+        <Kpi
+          label="Margem 30d"
+          value={money(totMargin)}
+          tone={totMargin >= 0 ? "pos" : "neg"}
+          hint={totRevenue ? `${pct(totMargin / totRevenue)} da receita` : undefined}
+        />
+        <Kpi
+          label="Ofertas em destaque"
+          value={`${bbMine}/${rows.length}`}
+          tone={bbMine > 0 ? "pos" : undefined}
+          hint="Buy Box sua no momento"
+        />
+        <Kpi
+          label="SKUs cadastrados"
+          value={String(rows.length)}
+          hint={missing.length > 0 ? `${missing.length} sem custo vinculado` : "todos com custo vinculado"}
+          tone={missing.length > 0 ? "warn" : "pos"}
+        />
+      </div>
+
       {missing.length > 0 && (
-        <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">{missing.length} SKU(s) sem custo de aquisição: a margem deles está superestimada. Vincule o EAN em Configurações → Mapa de SKUs.</p>
+        <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">
+          {missing.length} SKU(s) sem custo de aquisição vinculado: a margem deles está superestimada. Vincule o produto em Configurações → Mapa de SKUs.
+        </p>
       )}
-      {rows.length === 0 ? <Empty title="Nenhum SKU mapeado">O job "listings" cria o mapa SKU ↔ ASIN a partir da Amazon.</Empty> : (
+
+      {rows.length === 0 ? (
+        <Empty title="Nenhum SKU mapeado">O job &quot;listings&quot; cria o mapa SKU ↔ ASIN a partir da Amazon.</Empty>
+      ) : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
           <table className="data">
-            <thead><tr>
-              <th></th><th>SKU</th><th>Produto</th><th className="r">Un.</th><th className="r">Receita</th><th className="r">Margem</th><th className="r">%</th>
-              <th className="r">Sessões</th><th className="r">Conv.</th><th className="r">Buy Box</th><th className="r">Custo un.</th><th className="r">Estoque</th><th className="r">Dias</th>
-            </tr></thead>
+            <thead>
+              <tr>
+                <th className="w-12"></th>
+                <th>SKU / Produto</th>
+                <th className="r">Meu Preço<div className="text-xs font-normal text-faint">margem/un. · eq.</div></th>
+                <th className="r">Oferta em destaque<div className="text-xs font-normal text-faint">total · margem</div></th>
+                <th className="r" title="Preço estimado pela Amazon para ganhar a oferta em destaque (FOEP)">Preço p/ destaque<div className="text-xs font-normal text-faint">FOEP · margem</div></th>
+                <th className="r">Custo un.</th>
+                <th title="Simule a margem no preço atual e na Buy Box ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
+                <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
+                <th className="r">Margem 30d<div className="text-xs font-normal text-faint">líquida · %</div></th>
+                <th className="r">Tráfego<div className="text-xs font-normal text-faint">sessões · conv.</div></th>
+                <th className="r">Estoque<div className="text-xs font-normal text-faint">un. · cobertura</div></th>
+                <th className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]">Ação</th>
+              </tr>
+            </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.seller_sku}>
-                  <td className="w-12">{imageBySku.get(r.seller_sku) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={imageBySku.get(r.seller_sku) as string} alt="" loading="lazy" className="h-10 w-10 rounded object-contain bg-white border border-line" />
-                  ) : <div className="h-10 w-10 rounded bg-bg border border-line" />}</td>
-                  <td className="font-medium">
-                    <LinkAnuncio href={urlAmazon(r.asin)}>{r.seller_sku}</LinkAnuncio>
-                    <div className="text-xs text-faint">{r.asin}</div>
-                  </td>
-                  <td className="max-w-[28ch] truncate" title={r.title ?? ""}>{r.title ?? "—"}</td>
-                  <td className="r">{n(r.units30)}</td>
-                  <td className="r">{money(r.revenue30)}</td>
-                  <td className={`r font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>{money(r.gross_margin30)}</td>
-                  <td className="r">{pct(r.margin_pct30)}</td>
-                  <td className="r">{n(r.sessions)}</td>
-                  <td className="r">{pct(r.conversion)}</td>
-                  <td className="r">{pct(r.buy_box_pct, 0)}</td>
-                  <td className={`r ${r.avg_unit_cost == null ? "text-warn" : ""}`}>{r.avg_unit_cost == null ? "sem custo" : money(r.avg_unit_cost, true)}</td>
-                  <td className="r">{n(r.stock_total)}</td>
-                  <td className="r"><span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>{r.days_left == null ? "—" : n(r.days_left)}</span></td>
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const pr = pricingBySku.get(r.seller_sku);
+                const img = imageBySku.get(r.seller_sku);
+                const mine = pr?.my_is_buybox === true;
+                const bbLabel = !pr?.buybox_exists
+                  ? "sem oferta em destaque"
+                  : mine
+                  ? "sua"
+                  : `${pr.buybox_is_fba ? "FBA" : "vendedor (DBA/FBM)"}${pr.buybox_shipping ? ` · frete ${money(pr.buybox_shipping, true)}` : " · frete grátis"}`;
+                const diff = pr?.match_price != null && pr?.my_price != null ? pr.match_price - pr.my_price : null;
+
+                return (
+                  <tr key={r.seller_sku}>
+                    {/* 1. Thumbnail */}
+                    <td className="w-12">
+                      {img ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={img}
+                          alt=""
+                          loading="lazy"
+                          className="h-10 w-10 rounded object-contain bg-white border border-line"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 rounded bg-bg border border-line" />
+                      )}
+                    </td>
+
+                    {/* 2. SKU / ASIN / Título */}
+                    <td className="font-medium max-w-[26ch]">
+                      <LinkAnuncio href={urlAmazon(r.asin)}>{r.seller_sku}</LinkAnuncio>
+                      <div className="text-xs text-faint flex items-center gap-1.5 flex-wrap">
+                        <span>{r.asin}</span>
+                        {pr?.offers_count != null && (
+                          <span>· {pr.offers_count} {pr.offers_count === 1 ? "oferta" : "ofertas"}</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-muted truncate mt-0.5" title={r.title ?? ""}>
+                        {r.title ?? "—"}
+                      </div>
+                    </td>
+
+                    {/* 3. Meu Preço + Margem Unidade + Breakeven */}
+                    <td className="r whitespace-nowrap">
+                      {pr?.my_price != null ? (
+                        <>
+                          <div className="font-medium">
+                            {money(pr.my_price, true)}
+                            {pr.my_shipping ? <span className="text-xs text-faint"> + {money(pr.my_shipping, true)}</span> : null}
+                          </div>
+                          <div className={`text-xs ${tone(pr.margin_pct_at_my_price)}`}>
+                            {money(pr.margin_at_my_price, true)} · {pct(pr.margin_pct_at_my_price)}
+                            {pr.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}
+                          </div>
+                          {pr.breakeven_price != null && (
+                            <div className="text-xs text-faint" title="Preço de equilíbrio (margem zero)">
+                              eq. {money(pr.breakeven_price, true)}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-faint">—</span>
+                      )}
+                    </td>
+
+                    {/* 4. Oferta em Destaque (Buy Box) */}
+                    <td className="r whitespace-nowrap">
+                      {pr?.buybox_exists ? (
+                        <>
+                          {mine ? (
+                            <div className="text-pos font-medium text-sm flex items-center justify-end gap-1.5">
+                              <span className="inline-block w-2 h-2 rounded-full bg-pos"></span>
+                              <span>Sua (Buy Box)</span>
+                            </div>
+                          ) : (
+                            <div>
+                              <span className="font-medium">{money(pr.buybox_landed, true)}</span>
+                              {diff != null && (
+                                <span className={`text-xs font-normal ${diff < 0 ? "text-neg" : "text-pos"}`}>
+                                  {" "}({diff < 0 ? "−" : "+"}{money(Math.abs(diff), true)})
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <div className="text-xs text-faint">
+                            {!mine && <span>{bbLabel}</span>}
+                            {!mine && pr.margin_at_buybox != null && (
+                              <span className={tone(pr.margin_pct_at_buybox)}>
+                                {" "}· margem {money(pr.margin_at_buybox, true)} ({pct(pr.margin_pct_at_buybox)})
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-faint">Sem destaque</span>
+                      )}
+                    </td>
+
+                    {/* 5. Preço p/ Destaque (FOEP) */}
+                    <td className={`r whitespace-nowrap ${pr?.foep_price != null ? tone(pr.foep_price > 0 ? (pr.margin_at_foep ?? 0) / pr.foep_price : null) : "text-muted"}`}>
+                      {pr?.foep_price != null ? (
+                        <>
+                          <div className="font-medium">{money(pr.foep_price, true)}</div>
+                          <div className="text-xs opacity-80">margem {money(pr.margin_at_foep, true)}</div>
+                        </>
+                      ) : pr?.competitive_price != null ? (
+                        <>
+                          <div className="font-medium text-muted">{money(pr.competitive_price, true)}</div>
+                          <div className="text-xs text-faint">competitivo</div>
+                        </>
+                      ) : (
+                        <span className="text-xs text-faint">{pr?.foep_status === "NO_COMPETING_OFFER" ? "sem concorr." : "—"}</span>
+                      )}
+                    </td>
+
+                    {/* 6. Custo Unitário */}
+                    <td className={`r whitespace-nowrap ${r.avg_unit_cost == null ? "text-warn" : "text-muted"}`}>
+                      {r.avg_unit_cost == null ? "sem custo" : money(r.avg_unit_cost, true)}
+                    </td>
+
+                    {/* 7. Simulador de Recompra */}
+                    <td className="whitespace-nowrap">
+                      <RecompraSimulador
+                        currentCost={r.avg_unit_cost ?? pr?.unit_cost ?? null}
+                        myPrice={pr?.my_price ?? null}
+                        buyboxPrice={pr?.buybox_landed ?? pr?.buybox_price ?? null}
+                        commissionPct={pr?.commission_pct ?? 0.13}
+                        fixedFee={pr?.fixed_fee ?? 14}
+                        taxPct={pr?.tax_pct ?? 0}
+                      />
+                    </td>
+
+                    {/* 8. Vendas 30d */}
+                    <td className="r whitespace-nowrap">
+                      <div className="font-medium">{n(r.units30)} un.</div>
+                      <div className="text-xs text-muted">{money(r.revenue30)}</div>
+                    </td>
+
+                    {/* 8. Margem 30d */}
+                    <td className="r whitespace-nowrap">
+                      <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
+                        {money(r.gross_margin30)}
+                      </div>
+                      <div className="text-xs text-muted">{pct(r.margin_pct30)}</div>
+                    </td>
+
+                    {/* 9. Tráfego & Conversão */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.sessions)} sessões</div>
+                      <div className="text-xs text-muted">
+                        {pct(r.conversion)} conv. · {pct(r.buy_box_pct, 0)} BB
+                      </div>
+                    </td>
+
+                    {/* 10. Estoque & Cobertura */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.stock_total)} un.</div>
+                      <div className="mt-0.5">
+                        <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
+                          {r.days_left == null ? "—" : `${n(r.days_left)} d`}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* 11. Ação (Igualar / Subir / Feedback) */}
+                    <td className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)] whitespace-nowrap">
+                      {mine && pr?.foep_price != null && pr.my_price != null && pr.foep_price > pr.my_price + 0.5 ? (
+                        <form action={setSkuPrice} className="flex items-center gap-1" title="Você já tem a oferta em destaque; a Amazon estima que dá para subir até este preço">
+                          <input type="hidden" name="seller_sku" value={r.seller_sku} />
+                          <input type="hidden" name="reason" value="subir até o preço p/ destaque" />
+                          <input
+                            name="price"
+                            defaultValue={pr.foep_price.toFixed(2).replace(".", ",")}
+                            className="w-20 rounded-md border border-line px-2 py-1 text-right text-sm"
+                            inputMode="decimal"
+                          />
+                          <SubmitButton
+                            disabled={!workerConfigured}
+                            pendingText="Enviando…"
+                            doneText="enviado"
+                            className="rounded-md px-2.5 py-1 text-xs border border-pos text-pos hover:bg-pos-soft"
+                          >
+                            Subir
+                          </SubmitButton>
+                        </form>
+                      ) : mine ? (
+                        <span className="text-xs text-pos font-medium">Buy Box sua ✓</span>
+                      ) : pr?.match_price != null ? (
+                        <form action={setSkuPrice} className="flex items-center gap-1">
+                          <input type="hidden" name="seller_sku" value={r.seller_sku} />
+                          <input type="hidden" name="reason" value="igualar oferta em destaque" />
+                          <input
+                            name="price"
+                            defaultValue={pr.match_price.toFixed(2).replace(".", ",")}
+                            className="w-20 rounded-md border border-line px-2 py-1 text-right text-sm"
+                            inputMode="decimal"
+                          />
+                          <SubmitButton
+                            disabled={!workerConfigured}
+                            title={workerConfigured ? "Envia o novo preço para a Amazon" : "WORKER_URL não configurado"}
+                            pendingText="Enviando…"
+                            doneText="enviado"
+                            className={`rounded-md px-2.5 py-1 text-xs ${
+                              (pr.margin_at_buybox ?? 0) < 0
+                                ? "border border-neg text-neg hover:bg-neg-soft"
+                                : "bg-ink text-bg hover:opacity-90"
+                            }`}
+                          >
+                            Igualar
+                          </SubmitButton>
+                        </form>
+                      ) : (
+                        <span className="text-xs text-muted">—</span>
+                      )}
+                      {(() => {
+                        const c = changes?.get(r.seller_sku);
+                        if (!c) return null;
+                        const releu = !!pr?.fetched_at && new Date(pr.fetched_at) > new Date(c.requested_at);
+                        const velho = Date.now() - new Date(c.requested_at).getTime() > 10 * 60_000;
+                        if (c.status !== "error" && (releu || velho)) return null;
+                        const cls = c.status === "error" ? "text-neg" : c.status === "accepted" ? "text-pos" : "text-muted";
+                        const label = c.status === "error" ? `erro: ${(c.error ?? "").slice(0, 36)}`
+                          : c.status === "accepted" ? "aceito pela Amazon" : "enviado";
+                        return (
+                          <div className={`text-[11px] mt-1 ${cls}`} title={c.error ?? ""}>
+                            {money(c.old_price, true)} → {money(c.new_price, true)} · {label}
+                          </div>
+                        );
+                      })()}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </section>
       )}
 
-      <PricingTable rows={pricing} imageBySku={imageBySku} units30BySku={new Map(rows.map((r) => [r.seller_sku, r.units30]))} changes={changes} />
+      <p className="text-xs text-faint">
+        <strong>Margem esperada por unidade</strong> desconta comissão da categoria, taxas fixas reais do FBA, custo unitário e alíquota de imposto configurada.
+        <strong>Preço p/ destaque</strong> é o valor estimado pela Amazon (FOEP) para vencer a Buy Box.
+        <strong>Igualar</strong> preenche o valor total da oferta em destaque (preço + frete da concorrente).
+      </p>
     </div>
   );
 }

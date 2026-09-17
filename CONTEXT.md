@@ -1107,6 +1107,16 @@ Ajustes feitos na sessão 2 por causa disso:
   Abre o anúncio do Mercado Livre em nova aba com `rel="noreferrer"` usando o permalink real com
   fallback por `item_id`.
 
+- **2026-09-17** — Sessão 11 (cont.): **Unificação da página de Produtos da Amazon**: antes dividida em
+  duas seções/tabelas separadas (desempenho vs preços/Buy Box), agora consolidada em uma única tabela
+  linha-a-linha por SKU contendo foto, identificação/ofertas, Meu Preço (com margem/un. e breakeven),
+  Oferta em Destaque (Buy Box e concorrente), Preço p/ Destaque (FOEP estimado), custo unitário, vendas 30d
+  (un. e R$), margem bruta 30d (R$ e %), tráfego/conversão/BB histórico, estoque/dias de cobertura e
+  botão de ação (Igualar/Subir) fixo à direita. KPIs consolidados no topo e `PricingTable` unificado.
+  Adicionado também o componente interativo `RecompraSimulador`: coluna na tabela que permite digitar
+  qualquer novo custo de fornecedor em tempo real para simular a margem líquida resultante na Buy Box
+  e no próprio preço de venda.
+
 - **2026-09-14** — Sessão 7 (Claude Code): **Fase 2 do sourcing montada** — migration `0034`
   (`src_suppliers` + as duas views), a skill `prospectar-fornecedores` e
   `docs/sourcing/fornecedores.mjs`. O que aprendemos prospectando 6 marcas à mão virou CHECK no
