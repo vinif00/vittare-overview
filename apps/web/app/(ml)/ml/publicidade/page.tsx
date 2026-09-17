@@ -3,6 +3,7 @@ import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
 import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
+import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { money, n, pct, day } from "@/lib/format";
 
 export default async function MlAdsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
@@ -20,10 +21,10 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
 
   // margem do anúncio (30 d) vem do resumo; a publicidade é por anúncio, não por variação
   const margemPorItem = new Map<string, number>();
-  const infoPorItem = new Map<string, { sku: string | null; title: string | null; thumb: string | null; stock: number | null; status: string | null }>();
+  const infoPorItem = new Map<string, { sku: string | null; title: string | null; thumb: string | null; stock: number | null; status: string | null; permalink: string | null }>();
   for (const p of produtos) {
     margemPorItem.set(p.item_id, (margemPorItem.get(p.item_id) ?? 0) + Number(p.gross_margin30 ?? 0));
-    if (!infoPorItem.has(p.item_id)) infoPorItem.set(p.item_id, { sku: p.seller_sku, title: p.title, thumb: p.thumbnail, stock: p.stock_qty, status: p.status });
+    if (!infoPorItem.has(p.item_id)) infoPorItem.set(p.item_id, { sku: p.seller_sku, title: p.title, thumb: p.thumbnail, stock: p.stock_qty, status: p.status, permalink: p.permalink });
   }
   const gastando = porItem.filter((a) => Number(a.ads_cost30) > 0);
   const margemTotal = gastando.reduce((s, a) => s + (margemPorItem.get(a.item_id) ?? 0), 0);
@@ -68,7 +69,7 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
                   return (
                     <tr key={a.item_id}>
                       <td className="max-w-[28ch]" title={info?.title ?? a.item_id}><div className="flex items-center gap-2"><ProductThumb src={info?.thumb} alt={info?.title ?? a.item_id} size={28} /><span className="truncate">{info?.title ?? a.item_id}</span></div></td>
-                      <td className="text-muted">{info?.sku ?? "—"}</td>
+                      <td className="text-muted"><LinkAnuncio href={urlMl(info?.permalink, a.item_id)}>{info?.sku ?? "—"}</LinkAnuncio></td>
                       <td className="r font-medium">{money(a.ads_cost30, true)}</td>
                       <td className="r">{n(a.clicks30)}</td>
                       <td className="r text-muted">{money(a.cpc30, true)}</td>

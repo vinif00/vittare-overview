@@ -3,6 +3,7 @@ import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
 import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
+import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { money, n, pct } from "@/lib/format";
 
 export default async function MlConversionPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
@@ -13,6 +14,7 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
   const titleOf = new Map(items.map((i) => [i.item_id, i.title ?? i.item_id]));
   const skuOf = new Map(items.map((i) => [i.item_id, i.seller_sku]));
   const thumbOf = new Map(items.map((i) => [i.item_id, i.thumbnail as string | null]));
+  const permalinkOf = new Map(items.map((i) => [i.item_id, i.permalink]));
 
   const agg = new Map<string, { visits: number; units: number; revenue: number }>();
   for (const r of rows) {
@@ -58,7 +60,7 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
                 {ordered.map(([itemId, v]) => (
                   <tr key={itemId}>
                     <td className="max-w-[36ch]" title={titleOf.get(itemId) ?? itemId}><div className="flex items-center gap-2"><ProductThumb src={thumbOf.get(itemId)} alt={titleOf.get(itemId) ?? itemId} size={28} /><span className="truncate">{titleOf.get(itemId) ?? itemId}</span></div></td>
-                    <td className="text-muted">{skuOf.get(itemId) ?? "—"}</td>
+                    <td className="text-muted"><LinkAnuncio href={urlMl(permalinkOf.get(itemId), itemId)}>{skuOf.get(itemId) ?? "—"}</LinkAnuncio></td>
                     <td className="r">{n(v.visits)}</td>
                     <td className="r">{n(v.units)}</td>
                     <td className={`r ${v.visits > 30 && v.units === 0 ? "text-warn" : ""}`}>

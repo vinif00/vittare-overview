@@ -2,22 +2,24 @@ import { getMlDailyUnits, getMlItems } from "@/lib/ml/queries";
 import { Empty } from "@/components/Empty";
 import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
+import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { money, n, day } from "@/lib/format";
 
 export default async function MlDailyUnitsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: d } = await searchParams;
   const days = Number(d) || 14;
-  // `ml_items` só pela foto (`thumbnail`); em paralelo para não somar latência.
+  // `ml_items` pela foto (`thumbnail`) e permalink; em paralelo para não somar latência.
   const [rows, anuncios] = await Promise.all([getMlDailyUnits(days), getMlItems()]);
   const thumbOf = new Map(anuncios.map((i) => [i.item_id, i.thumbnail as string | null]));
+  const permalinkOf = new Map(anuncios.map((i) => [i.item_id, i.permalink]));
 
   // Matriz anúncio × dia (o mesmo formato da tela da Amazon, mas só com dados do ML).
   const dates = [...new Set(rows.map((r) => r.date))].sort();
   const keyOf = (r: (typeof rows)[number]) => `${r.item_id}|${r.variation_id}`;
-  const items = new Map<string, { label: string; sku: string | null; thumb: string | null; total: number; byDate: Map<string, number> }>();
+  const items = new Map<string, { label: string; sku: string | null; thumb: string | null; permalink: string | null; itemId: string; total: number; byDate: Map<string, number> }>();
   for (const r of rows) {
     const k = keyOf(r);
-    const cur = items.get(k) ?? { label: r.title ?? r.item_id, sku: r.seller_sku, thumb: thumbOf.get(r.item_id) ?? null, total: 0, byDate: new Map() };
+    const cur = items.get(k) ?? { label: r.title ?? r.item_id, sku: r.seller_sku, thumb: thumbOf.get(r.item_id) ?? null, permalink: permalinkOf.get(r.item_id) ?? null, itemId: r.item_id, total: 0, byDate: new Map() };
     cur.byDate.set(r.date, (cur.byDate.get(r.date) ?? 0) + Number(r.units));
     cur.total += Number(r.units);
     items.set(k, cur);
@@ -50,7 +52,7 @@ export default async function MlDailyUnitsPage({ searchParams }: { searchParams:
                   <td className="sticky left-0 bg-surface max-w-[30ch]" title={it.label}>
                     <div className="flex items-center gap-2">
                       <ProductThumb src={it.thumb} alt={it.label} size={28} />
-                      <span className="truncate">{it.label}{it.sku && <span className="text-faint"> · {it.sku}</span>}</span>
+                      <span className="truncate">{it.label}{it.sku && <span className="text-faint"> · <LinkAnuncio href={urlMl(it.permalink, it.itemId)}>{it.sku}</LinkAnuncio></span>}</span>
                     </div>
                   </td>
                   {dates.map((dt) => {

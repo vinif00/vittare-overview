@@ -1,13 +1,15 @@
-import { getMlStockCoverage } from "@/lib/ml/queries";
+import { getMlStockCoverage, getMlItems } from "@/lib/ml/queries";
 import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
+import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { n } from "@/lib/format";
 
 const levelLabel = { critical: "Crítico", warning: "Atenção", ok: "Ok", no_sales: "Sem giro" } as const;
 const levelClass = { critical: "bg-neg-soft text-neg", warning: "bg-warn-soft text-warn", ok: "bg-pos-soft text-pos", no_sales: "bg-bg text-muted" } as const;
 
 export default async function MlStockPage() {
-  const rows = await getMlStockCoverage();
+  const [rows, items] = await Promise.all([getMlStockCoverage(), getMlItems()]);
+  const permalinkByItem = new Map(items.map((i) => [i.item_id, i.permalink]));
   const critical = rows.filter((r) => r.level === "critical").length;
   const warning = rows.filter((r) => r.level === "warning").length;
   const full = rows.filter((r) => r.is_full).length;
@@ -43,7 +45,7 @@ export default async function MlStockPage() {
                   <tr key={`${r.item_id}-${r.variation_id}`}>
                     <td>{r.thumbnail && <img src={r.thumbnail} alt="" width={28} height={28} className="rounded object-cover" />}</td>
                     <td className="max-w-[30ch] truncate" title={r.title ?? ""}>{r.title ?? r.item_id}</td>
-                    <td className="text-muted">{r.seller_sku ?? "—"}</td>
+                    <td className="text-muted"><LinkAnuncio href={urlMl(permalinkByItem.get(r.item_id), r.item_id)}>{r.seller_sku ?? "—"}</LinkAnuncio></td>
                     <td className="text-muted">{r.is_full ? "Full" : "Próprio"}</td>
                     <td><span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.level]}`}>{levelLabel[r.level]}</span></td>
                     <td className="r font-medium">{n(r.stock_qty)}</td>

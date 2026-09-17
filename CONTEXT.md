@@ -1101,6 +1101,12 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-17** — Sessão 11: **Link do anúncio nos SKUs do Mercado Livre**: `urlMl(permalink, itemId)`
+  adicionada a `components/LinkAnuncio.tsx` e aplicada em todas as telas do ML onde o SKU é exibido
+  (Anúncios, Estoque, Conversão, Vendas Diárias, Publicidade e Configurações vinculados/não vinculados).
+  Abre o anúncio do Mercado Livre em nova aba com `rel="noreferrer"` usando o permalink real com
+  fallback por `item_id`.
+
 - **2026-09-14** — Sessão 7 (Claude Code): **Fase 2 do sourcing montada** — migration `0034`
   (`src_suppliers` + as duas views), a skill `prospectar-fornecedores` e
   `docs/sourcing/fornecedores.mjs`. O que aprendemos prospectando 6 marcas à mão virou CHECK no

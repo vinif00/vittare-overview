@@ -4,6 +4,7 @@ import { ago, money, n } from "@/lib/format";
 import { suggestProduct } from "@/lib/match";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ProductThumb } from "@/components/ProductThumb";
+import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 
 const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
@@ -98,7 +99,7 @@ export default async function MlSettingsPage() {
                       className="grid grid-cols-1 md:grid-cols-[10rem_1fr_minmax(0,1fr)_5rem_auto] gap-2 items-center text-sm">
                   <input type="hidden" name="item_id" value={i.item_id} />
                   <input type="hidden" name="variation_id" value={i.variation_id} />
-                  <span className="font-medium truncate flex items-center gap-2" title={i.seller_sku ?? i.item_id}><ProductThumb src={i.thumbnail} alt={i.title ?? i.item_id} size={28} /><span className="truncate">{i.seller_sku ?? i.item_id}</span></span>
+                  <span className="font-medium truncate flex items-center gap-2" title={i.seller_sku ?? i.item_id}><ProductThumb src={i.thumbnail} alt={i.title ?? i.item_id} size={28} /><LinkAnuncio href={urlMl(i.permalink, i.item_id)} className="truncate">{i.seller_sku ?? i.item_id}</LinkAnuncio></span>
                   <span className="text-muted truncate" title={i.title ?? ""}>{i.title ?? "—"}</span>
                   <select name="product_id" defaultValue={sug?.product_id ?? ""} className={`rounded-md border px-2 py-1 min-w-0 ${tone || "border-line"}`}>
                     <option value="">— produto interno —</option>
@@ -122,7 +123,7 @@ export default async function MlSettingsPage() {
             <tbody>
               {linked.map((i) => (
                 <tr key={`${i.item_id}-${i.variation_id}`}>
-                  <td className="font-medium">{i.seller_sku ?? "—"}</td>
+                  <td className="font-medium"><LinkAnuncio href={urlMl(i.permalink, i.item_id)}>{i.seller_sku ?? "—"}</LinkAnuncio></td>
                   <td className="max-w-[28ch] truncate" title={i.title ?? ""}>{i.title ?? "—"}</td>
                   <td colSpan={3}>
                     <form action={linkMlItem} className="flex gap-2 items-center flex-wrap">

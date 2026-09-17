@@ -1,5 +1,6 @@
 import { getMlProductSummary } from "@/lib/ml/queries";
 import { Empty } from "@/components/Empty";
+import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { money, n, pct } from "@/lib/format";
 
 const statusLabel: Record<string, string> = { active: "Ativo", paused: "Pausado", closed: "Encerrado" };
@@ -41,7 +42,7 @@ export default async function MlItemsPage() {
                     <td className="max-w-[32ch] truncate" title={r.title ?? ""}>
                       {r.permalink ? <a href={r.permalink} target="_blank" rel="noreferrer" className="hover:underline">{r.title}</a> : r.title}
                     </td>
-                    <td className="text-muted">{r.seller_sku ?? "—"}</td>
+                    <td className="text-muted"><LinkAnuncio href={urlMl(r.permalink, r.item_id)}>{r.seller_sku ?? "—"}</LinkAnuncio></td>
                     <td className="text-muted">{logisticLabel[r.logistic_type ?? ""] ?? r.logistic_type ?? "—"}</td>
                     <td className="text-muted">{statusLabel[r.status ?? ""] ?? r.status}</td>
                     <td className="r">{money(r.price, true)}</td>
