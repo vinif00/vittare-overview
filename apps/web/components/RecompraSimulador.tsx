@@ -9,10 +9,11 @@ const tone = (v: number | null | undefined) =>
 interface RecompraSimuladorProps {
   currentCost: number | null;
   myPrice: number | null;
-  buyboxPrice: number | null;
+  buyboxPrice?: number | null;
   commissionPct: number;
-  fixedFee: number;
+  fixedFee?: number;
   taxPct: number;
+  label?: string;
 }
 
 export function RecompraSimulador({
@@ -20,8 +21,9 @@ export function RecompraSimulador({
   myPrice,
   buyboxPrice,
   commissionPct,
-  fixedFee,
+  fixedFee = 0,
   taxPct,
+  label,
 }: RecompraSimuladorProps) {
   const [inputVal, setInputVal] = useState<string>("");
 
@@ -85,10 +87,10 @@ export function RecompraSimulador({
       {/* Resultados da simulação */}
       {cost != null ? (
         <div className="text-[11px] leading-tight space-y-0.5">
-          {/* Margem na Buy Box */}
+          {/* Margem na Buy Box / No anúncio */}
           <div className="flex items-center justify-between gap-1">
-            <span className="text-muted text-[10px]" title={pBb ? `No preço da Buy Box (${money(pBb, true)})` : ""}>
-              Na Buy Box:
+            <span className="text-muted text-[10px]" title={pBb ? `No preço (${money(pBb, true)})` : ""}>
+              {label ?? (buyboxPrice ? "Na Buy Box:" : "No anúncio:")}
             </span>
             <span className={`font-medium ${tone(marginPctBb)}`}>
               {money(marginBb, true)} ({pct(marginPctBb, 1)})

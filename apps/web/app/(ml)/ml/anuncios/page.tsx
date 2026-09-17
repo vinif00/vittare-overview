@@ -1,75 +1,271 @@
-import { getMlProductSummary } from "@/lib/ml/queries";
+import { getMlProductSummary, getMlSettings } from "@/lib/ml/queries";
 import { Empty } from "@/components/Empty";
+import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
+import { RecompraSimulador } from "@/components/RecompraSimulador";
 import { money, n, pct } from "@/lib/format";
 
-const statusLabel: Record<string, string> = { active: "Ativo", paused: "Pausado", closed: "Encerrado" };
-const logisticLabel: Record<string, string> = {
-  fulfillment: "Full", self_service: "Flex", drop_off: "Correios", xd_drop_off: "Agência", cross_docking: "Coleta",
+const statusLabel: Record<string, string> = {
+  active: "Ativo",
+  paused: "Pausado",
+  closed: "Encerrado",
 };
 
+const logisticLabel: Record<string, string> = {
+  fulfillment: "Full",
+  self_service: "Flex",
+  drop_off: "Correios",
+  xd_drop_off: "Agência",
+  cross_docking: "Coleta",
+};
+
+const levelClass: Record<string, string> = {
+  critical: "bg-neg-soft text-neg",
+  warning: "bg-warn-soft text-warn",
+  ok: "bg-pos-soft text-pos",
+  no_sales: "bg-bg text-muted",
+};
+
+const tone = (v: number | null | undefined) =>
+  v == null ? "text-muted" : v < 0 ? "text-neg" : v < 0.08 ? "text-warn" : "text-pos";
+
 export default async function MlItemsPage() {
-  const rows = await getMlProductSummary();
-  const semCusto = rows.filter((r) => r.units30 > 0 && r.unit_cost == null);
+  const [rows, settings] = await Promise.all([getMlProductSummary(), getMlSettings()]);
+  const taxPct = settings?.tax_pct ?? 0.095;
+
+  const totRevenue = rows.reduce((s, r) => s + (r.revenue30 ?? 0), 0);
+  const totUnits = rows.reduce((s, r) => s + (r.units30 ?? 0), 0);
+  const totMargin = rows.reduce((s, r) => s + (r.gross_margin30 ?? 0), 0);
+  const totAds = rows.reduce((s, r) => s + (r.ads_cost30 ?? 0), 0);
+  const totMarginAfterAds = rows.reduce((s, r) => s + (r.margin_after_ads30 ?? 0), 0);
+  const fullCount = rows.filter((r) => r.logistic_type === "fulfillment").length;
+  const semCusto = rows.filter((r) => r.unit_cost == null);
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Anúncios · últimos 30 dias</h1>
+    <div className="space-y-5">
+      <div className="flex items-baseline justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-xl font-semibold">Anúncios e Produtos · Mercado Livre</h1>
+          <p className="text-xs text-muted mt-0.5">
+            Desempenho (30 dias), preços, margens, tráfego, publicidade e estoque por anúncio
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Kpi label="Receita 30d" value={money(totRevenue)} hint={`${n(totUnits)} un. vendidas`} />
+        <Kpi
+          label="Margem 30d"
+          value={money(totMargin)}
+          tone={totMargin >= 0 ? "pos" : "neg"}
+          hint={totRevenue ? `${pct(totMargin / totRevenue)} da receita` : undefined}
+        />
+        <Kpi
+          label="Margem pós-ads"
+          value={money(totMarginAfterAds)}
+          tone={totMarginAfterAds >= 0 ? "pos" : "neg"}
+          hint={`Ads: ${money(totAds, true)} · ACOS ${pct(totRevenue ? totAds / totRevenue : null)}`}
+        />
+        <Kpi
+          label="Anúncios no Full"
+          value={`${fullCount}/${rows.length}`}
+          hint={semCusto.length > 0 ? `${semCusto.length} sem custo vinculado` : "todos com custo vinculado"}
+          tone={semCusto.length > 0 ? "warn" : "pos"}
+        />
+      </div>
+
+      {semCusto.length > 0 && (
+        <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">
+          {semCusto.length} anúncio(s) sem custo de aquisição vinculado: a margem deles está superestimada.
+          Preencha o GTIN no anúncio do ML ou vincule na mão em Configurações.
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <Empty title="Nenhum anúncio sincronizado">Rode <code>npm run sync -- ml_items</code>.</Empty>
       ) : (
-        <>
-          {semCusto.length > 0 && (
-            <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">
-              {semCusto.length} anúncio(s) venderam sem custo vinculado — a margem deles está superestimada.
-              Preencha o GTIN no anúncio do ML ou vincule na mão em Configurações.
-            </p>
-          )}
-          <section className="bg-surface border border-line rounded-lg overflow-x-auto">
-            <table className="data">
-              <thead><tr>
-                <th></th><th>Anúncio</th><th>SKU</th><th>Envio</th><th>Status</th>
-                <th className="r">Preço</th><th className="r">Custo</th><th className="r">Un. 30d</th>
-                <th className="r">Receita 30d</th><th className="r">Margem 30d</th><th className="r">%</th>
-                <th className="r">Visitas</th><th className="r">Conv.</th><th className="r">Ads</th><th className="r">ACOS</th>
-                <th className="r">Margem − ads</th><th className="r">Estoque</th><th className="r">Dias</th>
-              </tr></thead>
-              <tbody>
-                {rows.map((r) => (
+        <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+          <table className="data">
+            <thead>
+              <tr>
+                <th className="w-12"></th>
+                <th>SKU / Anúncio</th>
+                <th className="r">Preço Atual<div className="text-xs font-normal text-faint">margem/un. · eq.</div></th>
+                <th className="r">Custo un.</th>
+                <th title="Simule a margem líquida no preço de venda ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
+                <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
+                <th className="r">Margem 30d<div className="text-xs font-normal text-faint">bruta · %</div></th>
+                <th className="r">Tráfego<div className="text-xs font-normal text-faint">visitas · conv.</div></th>
+                <th className="r">Mercado Ads<div className="text-xs font-normal text-faint">investido · ACOS</div></th>
+                <th className="r">Margem − ads<div className="text-xs font-normal text-faint">líquida final</div></th>
+                <th className="r">Estoque<div className="text-xs font-normal text-faint">un. · cobertura</div></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                // Estimativa de comissão do ML (se teve vendas recentes, usa a real; senão padrão 12%)
+                const histCommission =
+                  r.units30 > 0 && r.revenue30 > 0 && r.gross_margin30 != null
+                    ? (r.revenue30 - r.gross_margin30 - (r.unit_cost ?? 0) * r.units30) / r.revenue30 - taxPct
+                    : 0.12;
+                const commissionPct = Math.max(0.08, Math.min(0.20, Number.isFinite(histCommission) ? histCommission : 0.12));
+
+                const price = r.price ?? 0;
+                const cost = r.unit_cost ?? 0;
+                const unitMargin =
+                  price > 0 && r.unit_cost != null
+                    ? price * (1 - commissionPct - taxPct) - cost
+                    : null;
+                const unitMarginPct = price > 0 && unitMargin != null ? unitMargin / price : null;
+                const breakeven =
+                  1 - commissionPct - taxPct > 0 && r.unit_cost != null
+                    ? cost / (1 - commissionPct - taxPct)
+                    : null;
+
+                const logisticName = logisticLabel[r.logistic_type ?? ""] ?? r.logistic_type ?? "—";
+                const isFulfillment = r.logistic_type === "fulfillment";
+
+                return (
                   <tr key={`${r.item_id}-${r.variation_id}`}>
-                    <td>{r.thumbnail && <img src={r.thumbnail} alt="" width={28} height={28} className="rounded object-cover" />}</td>
-                    <td className="max-w-[32ch] truncate" title={r.title ?? ""}>
-                      {r.permalink ? <a href={r.permalink} target="_blank" rel="noreferrer" className="hover:underline">{r.title}</a> : r.title}
+                    {/* 1. Thumbnail */}
+                    <td className="w-12">
+                      {r.thumbnail ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={r.thumbnail}
+                          alt=""
+                          loading="lazy"
+                          className="h-10 w-10 rounded object-contain bg-white border border-line"
+                        />
+                      ) : (
+                        <div className="h-10 w-10 rounded bg-bg border border-line" />
+                      )}
                     </td>
-                    <td className="text-muted"><LinkAnuncio href={urlMl(r.permalink, r.item_id)}>{r.seller_sku ?? "—"}</LinkAnuncio></td>
-                    <td className="text-muted">{logisticLabel[r.logistic_type ?? ""] ?? r.logistic_type ?? "—"}</td>
-                    <td className="text-muted">{statusLabel[r.status ?? ""] ?? r.status}</td>
-                    <td className="r">{money(r.price, true)}</td>
-                    <td className={`r ${r.unit_cost == null ? "text-warn" : "text-muted"}`}>{r.unit_cost == null ? "sem custo" : money(r.unit_cost, true)}</td>
-                    <td className="r">{n(r.units30)}</td>
-                    <td className="r">{money(r.revenue30)}</td>
-                    <td className={`r ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>{money(r.gross_margin30)}</td>
-                    <td className="r">{pct(r.margin_pct30)}</td>
-                    <td className="r text-muted">{n(r.visits30)}</td>
-                    <td className="r">{pct(r.conversion30)}</td>
-                    <td className={`r ${Number(r.ads_cost30) > 0 ? "" : "text-faint"}`}>{Number(r.ads_cost30) > 0 ? money(r.ads_cost30, true) : "—"}</td>
-                    <td className={`r ${Number(r.acos30 ?? 0) > 0.3 ? "text-warn" : ""}`}>{pct(r.acos30)}</td>
-                    <td className={`r font-medium ${Number(r.margin_after_ads30) >= 0 ? "" : "text-neg"}`}>{money(r.margin_after_ads30)}</td>
-                    <td className="r">{n(r.stock_qty)}</td>
-                    <td className="r">{r.days_left == null ? "—" : n(r.days_left)}</td>
+
+                    {/* 2. SKU / Item ID / Título */}
+                    <td className="font-medium max-w-[26ch]">
+                      <LinkAnuncio href={urlMl(r.permalink, r.item_id)}>
+                        {r.seller_sku ?? r.item_id}
+                      </LinkAnuncio>
+                      <div className="text-xs text-faint flex items-center gap-1.5 flex-wrap">
+                        <span>{r.item_id}</span>
+                        {r.variation_id && <span>· variação</span>}
+                        <span className={`px-1.5 py-0.2 rounded text-[10px] ${isFulfillment ? "bg-pos-soft text-pos font-medium" : "bg-bg text-muted"}`}>
+                          {logisticName}
+                        </span>
+                        <span className="text-muted text-[10px]">· {statusLabel[r.status ?? ""] ?? r.status}</span>
+                      </div>
+                      <div className="text-xs text-muted truncate mt-0.5" title={r.title ?? ""}>
+                        {r.permalink ? (
+                          <a href={r.permalink} target="_blank" rel="noreferrer" className="hover:underline">
+                            {r.title}
+                          </a>
+                        ) : (
+                          r.title ?? "—"
+                        )}
+                      </div>
+                    </td>
+
+                    {/* 3. Preço Atual + Margem/unidade + Breakeven */}
+                    <td className="r whitespace-nowrap">
+                      {r.price != null ? (
+                        <>
+                          <div className="font-medium">{money(r.price, true)}</div>
+                          <div className={`text-xs ${tone(unitMarginPct)}`}>
+                            {unitMargin != null ? `${money(unitMargin, true)} · ${pct(unitMarginPct)}` : "—"}
+                            {r.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}
+                          </div>
+                          {breakeven != null && (
+                            <div className="text-xs text-faint" title="Preço de equilíbrio (margem zero)">
+                              eq. {money(breakeven, true)}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-faint">—</span>
+                      )}
+                    </td>
+
+                    {/* 4. Custo Unitário */}
+                    <td className={`r whitespace-nowrap ${r.unit_cost == null ? "text-warn" : "text-muted"}`}>
+                      {r.unit_cost == null ? "sem custo" : money(r.unit_cost, true)}
+                    </td>
+
+                    {/* 5. Simulador de Recompra */}
+                    <td className="whitespace-nowrap">
+                      <RecompraSimulador
+                        currentCost={r.unit_cost}
+                        myPrice={r.price}
+                        commissionPct={commissionPct}
+                        taxPct={taxPct}
+                        label="No anúncio:"
+                      />
+                    </td>
+
+                    {/* 6. Vendas 30d */}
+                    <td className="r whitespace-nowrap">
+                      <div className="font-medium">{n(r.units30)} un.</div>
+                      <div className="text-xs text-muted">{money(r.revenue30)}</div>
+                    </td>
+
+                    {/* 7. Margem 30d */}
+                    <td className="r whitespace-nowrap">
+                      <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
+                        {money(r.gross_margin30)}
+                      </div>
+                      <div className="text-xs text-muted">{pct(r.margin_pct30)}</div>
+                    </td>
+
+                    {/* 8. Tráfego & Conversão */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.visits30)} visitas</div>
+                      <div className="text-xs text-muted">{pct(r.conversion30)} conv.</div>
+                    </td>
+
+                    {/* 9. Mercado Ads */}
+                    <td className="r whitespace-nowrap">
+                      <div className={Number(r.ads_cost30) > 0 ? "font-medium" : "text-faint"}>
+                        {Number(r.ads_cost30) > 0 ? money(r.ads_cost30, true) : "—"}
+                      </div>
+                      {Number(r.ads_cost30) > 0 && (
+                        <div className={`text-xs ${Number(r.acos30 ?? 0) > 0.3 ? "text-warn" : "text-muted"}`}>
+                          ACOS {pct(r.acos30)}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* 10. Margem − Ads (Líquida Final) */}
+                    <td className="r whitespace-nowrap">
+                      <div className={`font-medium ${Number(r.margin_after_ads30) >= 0 ? "text-pos" : "text-neg"}`}>
+                        {money(r.margin_after_ads30)}
+                      </div>
+                      <div className="text-xs text-faint">
+                        {r.revenue30 > 0 ? pct(r.margin_after_ads30 / r.revenue30) : "—"}
+                      </div>
+                    </td>
+
+                    {/* 11. Estoque & Cobertura */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.stock_qty)} un.</div>
+                      <div className="mt-0.5">
+                        <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
+                          {r.days_left == null ? "—" : `${n(r.days_left)} d`}
+                        </span>
+                      </div>
+                    </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-          <p className="text-xs text-faint">
-            Conversão = unidades ÷ visitas únicas do anúncio (métrica do ML; não é comparável com as sessões da Amazon).
-            <strong>Margem − ads</strong> desconta o investimento em publicidade daquele anúncio nos últimos 30 dias
-            (a armazenagem do Full continua fora, porque é cobrada por período — aparece na Visão geral).
-          </p>
-        </>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
       )}
+
+      <p className="text-xs text-faint">
+        <strong>Conversão</strong> = unidades ÷ visitas únicas do anúncio no Mercado Livre.
+        <strong>Margem − ads</strong> desconta o investimento do Mercado Ads dos últimos 30 dias.
+        <strong>Simulador de Recompra</strong> calcula a margem líquida unitária em tempo real ao digitar o novo custo do fornecedor.
+      </p>
     </div>
   );
 }

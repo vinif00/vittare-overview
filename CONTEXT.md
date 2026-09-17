@@ -1117,6 +1117,13 @@ Ajustes feitos na sessão 2 por causa disso:
   qualquer novo custo de fornecedor em tempo real para simular a margem líquida resultante na Buy Box
   e no próprio preço de venda.
 
+- **2026-09-17** — Sessão 11 (cont.): **Tabela unificada e simulador de recompra no Mercado Livre (`/ml/anuncios`)**:
+  a tela de anúncios do ML recebeu a mesma arquitetura unificada da Amazon: cards de KPI no topo (Receita 30d,
+  Margem Bruta, Margem pós-Ads, Unidades e Anúncios Ativos) e tabela completa com foto, SKU/Título com hyperlink,
+  Preço Atual (com margem unitária líquida e breakeven), Custo unitário de estoque, Simulador de Recompra interativo
+  (`RecompraSimulador`) calculando margem líquida R$ e % em tempo real para novos custos de compra, Vendas 30d,
+  Margem Bruta 30d, Visitas/Conversão, Mercado Ads/ACOS, Margem pós-Ads e Estoque Fulfillment/cobertura.
+
 - **2026-09-14** — Sessão 7 (Claude Code): **Fase 2 do sourcing montada** — migration `0034`
   (`src_suppliers` + as duas views), a skill `prospectar-fornecedores` e
   `docs/sourcing/fornecedores.mjs`. O que aprendemos prospectando 6 marcas à mão virou CHECK no
