@@ -1,7 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Painel Amazon", description: "Vendas, margem e estoque da conta seller" };
+export const metadata: Metadata = {
+  title: {
+    default: "Vittare Dashboard",
+    template: "%s · Vittare",
+  },
+  description: "Vendas, margem e estoque da conta seller",
+};
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1,
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f2f4f6" }, { media: "(prefers-color-scheme: dark)", color: "#0f1418" }],

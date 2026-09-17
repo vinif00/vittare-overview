@@ -1124,6 +1124,10 @@ Ajustes feitos na sessão 2 por causa disso:
   (`RecompraSimulador`) calculando margem líquida R$ e % em tempo real para novos custos de compra, Vendas 30d,
   Margem Bruta 30d, Visitas/Conversão, Mercado Ads/ACOS, Margem pós-Ads e Estoque Fulfillment/cobertura.
 
+- **2026-09-17** — Sessão 11 (cont.): **Favicon dinâmico da aba**: adicionado `apps/web/app/icon.tsx` gerando
+  o ícone (gráfico de alta em teal `#0f766e` com cantos arredondados, combinando com a paleta do dashboard)
+  via Next.js ImageResponse (Edge runtime), e atualizados metadados de título global.
+
 - **2026-09-14** — Sessão 7 (Claude Code): **Fase 2 do sourcing montada** — migration `0034`
   (`src_suppliers` + as duas views), a skill `prospectar-fornecedores` e
   `docs/sourcing/fornecedores.mjs`. O que aprendemos prospectando 6 marcas à mão virou CHECK no
