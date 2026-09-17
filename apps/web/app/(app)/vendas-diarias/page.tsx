@@ -2,7 +2,11 @@ import { getDailyUnits, getSkuMap } from "@/lib/queries";
 import { Empty } from "@/components/Empty";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { ProductThumb } from "@/components/ProductThumb";
+import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 import { daysAgoISO, day, n } from "@/lib/format";
+
+/** A linha é indexada por SKU, mas cai no ASIN quando o pedido não trouxe SKU (ver abaixo). */
+const PARECE_ASIN = /^B[A-Z0-9]{9}$/;
 
 export default async function DailySalesPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: d } = await searchParams;
@@ -10,6 +14,10 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
   const [units, skus] = await Promise.all([getDailyUnits(days), getSkuMap()]);
   const titles = new Map(skus.map((s) => [s.seller_sku, s.title as string | null]));
   const images = new Map(skus.map((s) => [s.seller_sku, s.image_url as string | null]));
+  const asins = new Map(skus.map((s) => [s.seller_sku, s.asin as string | null]));
+  // A chave da linha é `seller_sku ?? asin` (ver o laço abaixo): quando o SKU faltou, a própria
+  // chave JÁ é o ASIN, e é assim que a linha sem SKU também ganha link.
+  const asinDaLinha = (sku: string) => asins.get(sku) ?? (PARECE_ASIN.test(sku) ? sku : null);
 
   const dates: string[] = [];
   for (let i = days - 1; i >= 0; i--) dates.push(daysAgoISO(i));
@@ -44,7 +52,7 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
                     <div className="flex items-center gap-2">
                       <ProductThumb src={images.get(r.sku)} alt={titles.get(r.sku) ?? r.sku} size={28} />
                       <div className="min-w-0">
-                        {r.sku}
+                        <LinkAnuncio href={urlAmazon(asinDaLinha(r.sku))}>{r.sku}</LinkAnuncio>
                         <div className="text-xs text-faint max-w-[22ch] truncate">{titles.get(r.sku) ?? ""}</div>
                       </div>
                     </div>

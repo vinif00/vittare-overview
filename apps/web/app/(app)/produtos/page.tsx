@@ -1,6 +1,7 @@
 import { getProductSummary, getSkuMap, getSkuPricing, getLastPriceChanges } from "@/lib/queries";
 import { PricingTable } from "@/components/PricingTable";
 import { Empty } from "@/components/Empty";
+import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 import { money, n, pct } from "@/lib/format";
 
 const levelClass: Record<string, string> = { critical: "bg-neg-soft text-neg", warning: "bg-warn-soft text-warn", ok: "bg-pos-soft text-pos", no_sales: "bg-bg text-muted" };
@@ -32,7 +33,10 @@ export default async function ProductsPage() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={imageBySku.get(r.seller_sku) as string} alt="" loading="lazy" className="h-10 w-10 rounded object-contain bg-white border border-line" />
                   ) : <div className="h-10 w-10 rounded bg-bg border border-line" />}</td>
-                  <td className="font-medium">{r.seller_sku}<div className="text-xs text-faint">{r.asin}</div></td>
+                  <td className="font-medium">
+                    <LinkAnuncio href={urlAmazon(r.asin)}>{r.seller_sku}</LinkAnuncio>
+                    <div className="text-xs text-faint">{r.asin}</div>
+                  </td>
                   <td className="max-w-[28ch] truncate" title={r.title ?? ""}>{r.title ?? "—"}</td>
                   <td className="r">{n(r.units30)}</td>
                   <td className="r">{money(r.revenue30)}</td>

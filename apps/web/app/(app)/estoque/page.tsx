@@ -2,6 +2,7 @@ import { getStockCoverage, getSkuMap } from "@/lib/queries";
 import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
 import { ProductThumb } from "@/components/ProductThumb";
+import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 import { n, dayFull, ago } from "@/lib/format";
 
 const levelLabel = { critical: "Crítico", warning: "Atenção", ok: "Ok", no_sales: "Sem giro" } as const;
@@ -11,6 +12,8 @@ export default async function StockPage() {
   // A foto vem de `sku_map.image_url` (0010); em paralelo para não somar latência.
   const [rows, skus] = await Promise.all([getStockCoverage(), getSkuMap()]);
   const imageBySku = new Map(skus.map((s) => [s.seller_sku, s.image_url]));
+  // `v_stock_coverage` não traz o ASIN; ele vem do mesmo `sku_map` que já buscamos para a foto.
+  const asinBySku = new Map(skus.map((s) => [s.seller_sku, s.asin as string | null]));
   const critical = rows.filter((r) => r.level === "critical").length;
   const warning = rows.filter((r) => r.level === "warning").length;
   return (
@@ -37,7 +40,7 @@ export default async function StockPage() {
                 {rows.map((r) => (
                   <tr key={r.seller_sku}>
                     <td className="w-12"><ProductThumb src={imageBySku.get(r.seller_sku)} alt={r.title ?? r.seller_sku} /></td>
-                    <td className="font-medium">{r.seller_sku}</td>
+                    <td className="font-medium"><LinkAnuncio href={urlAmazon(asinBySku.get(r.seller_sku))}>{r.seller_sku}</LinkAnuncio></td>
                     <td className="max-w-[28ch] truncate" title={r.title ?? ""}>{r.title ?? "—"}</td>
                     <td><span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.level]}`}>{levelLabel[r.level]}</span></td>
                     <td className="r">{n(r.fulfillable_qty)}</td>

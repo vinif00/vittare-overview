@@ -3,6 +3,7 @@ import { money, pct, ago } from "@/lib/format";
 import type { PriceChange } from "@/lib/queries";
 import { setSkuPrice } from "@/app/(app)/produtos/actions";
 import { SubmitButton } from "@/components/SubmitButton";
+import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 
 const tone = (v: number | null | undefined) => (v == null ? "text-muted" : v < 0 ? "text-neg" : v < 0.08 ? "text-warn" : "text-pos");
 
@@ -46,7 +47,10 @@ export function PricingTable({ rows, imageBySku, units30BySku, changes }: {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={img} alt="" loading="lazy" className="h-9 w-9 rounded object-contain bg-white border border-line" />
                     ) : <div className="h-9 w-9 rounded bg-bg border border-line" />}</td>
-                    <td className="font-medium">{r.seller_sku}<div className="text-xs text-faint">{r.asin} · {r.offers_count ?? 0} ofertas</div></td>
+                    <td className="font-medium">
+                      <LinkAnuncio href={urlAmazon(r.asin)}>{r.seller_sku}</LinkAnuncio>
+                      <div className="text-xs text-faint">{r.asin} · {r.offers_count ?? 0} ofertas</div>
+                    </td>
                     <td className="r">
                       {money(r.my_price, true)}{r.my_shipping ? <span className="text-xs text-faint"> + frete {money(r.my_shipping, true)}</span> : null}
                       <div className={`text-xs ${tone(r.margin_pct_at_my_price)}`}>{money(r.margin_at_my_price, true)} · {pct(r.margin_pct_at_my_price)}{r.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}</div>
