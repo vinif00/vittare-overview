@@ -124,6 +124,123 @@ constante chutada**: já produziu uma cortina de R$ 144 vendendo 4.780 un/mês.
 
 **`KEEPA_API_KEY` está no `.env` da raiz; falta copiar para o Railway** quando virar job.
 
+## Sourcing — estado em 17/09/2026 (sessão 10)
+
+### Números de hoje
+
+| | 16/09 (sessão 9) | 17/09 (agora) |
+|---|---|---|
+| buscas no Keepa | 8 | **36** |
+| categorias cobertas | 8 | **71** |
+| **ASINs mapeados** | 12.935 | **53.888** |
+| candidatos detalhados pelo bot | 8.739 | 23.007 |
+| ASINs na fila do bot | 6.305 | 25.803 |
+| fornecedores | 55 | **352** |
+| fornecedores **com canal** | ~30 | **192** |
+| marcas na fila de prospecção | 277 | **338** (só as de 1 produto) |
+
+Tokens gastos na varredura inteira até aqui: **919**. Cinco buscas truncadas, todas as cinco
+sondagens propositais de 50 de 15/09 — **nenhuma varredura real truncou**, o que confirma que o
+corte de 25 mil produtos está calibrado.
+
+Raízes fechadas: **Saúde e Bem-Estar** (19.089 ASINs) e **Bebês** (14.060 — a última busca voltou
+com 1 produto, sinal de fim). Em andamento: **Pet Shop** (11.749). Depois vêm Brinquedos e Jogos,
+Cozinha, Casa e o resto, na ordem que o dono definiu em `src_sweep`.
+
+### O bot do dono roda UMA VEZ POR DIA
+
+Fila alta de ASINs pendentes **não é gargalo nem bot travado** — ele roda uma vez ao dia até
+esvaziar, e no dia seguinte pega o que sobrou. Comparar a fila com a do dia anterior, nunca com o
+momento. Só é problema se ela **não cair** depois da passada diária. O cron do `sourcing` a cada
+15 min pode continuar enchendo: `src_searches.asins` custa 23 B/ASIN, então 25 mil pendentes são
+menos de 1 MB.
+
+### A prospecção deixou de ser `???` — está feita, à mão, e o método está medido
+
+Toda marca da fila com **2 ou mais produtos nacionais** foi trabalhada e gravada. O que sobrou são
+as 338 de 1 produto só, que o dono decidiu deixar para depois.
+
+**As três coisas que mais renderam, em ordem:**
+
+1. **Prefixo GS1 do EAN.** Produtos da mesma fábrica compartilham os 7 primeiros dígitos. Isso
+   resolveu marcas sem gastar uma única busca — `MD`, `Spirit` e `Macrosul` são a mesma fábrica;
+   `Acte` e `Muvin` são o Grupo Nautika (mesmo CNPJ, mesmo WhatsApp, mesma página de revendedor);
+   `Premium` é a Accumed, igual `G-Tech`. E é o diagnóstico mais barato de **marca de seller**:
+   quando os produtos estão em prefixos diferentes, foram registrados por empresas diferentes e
+   **não existe fábrica por trás do nome**. `Big Man` tinha 28 produtos (o maior catálogo da fila) e
+   é revendedora — vende Spirit, Chantal e um item com EAN argentino.
+2. **Sondar o domínio, em vez de buscar.** `docs/sourcing/_tmp_sonda.mjs` tenta
+   `www.<marca>.com.br`, `<marca>.com.br` e `www.<marca>.com` e extrai WhatsApp, e-mail, CNPJ e
+   links de revenda do HTML. Achou a maioria dos 192 canais. Busca web ficou para quando o domínio
+   falha — e aí quase sempre o que ela entrega é **o homônimo**.
+3. **Registro da ANVISA.** `consultas.anvisa.gov.br` devolve a razão social e o CNPJ do detentor a
+   partir do número de registro impresso no produto. Foi o que resolveu a `PA MED`, a maior marca
+   sem canal da fila (14 produtos, 5 grafias): detentora **CBEMED**, CNPJ 06.188.236/0001-80 — que
+   já estava na base como fornecedora da BIC, com WhatsApp que o próprio dono confirmou.
+
+**Homônimos são a armadilha número um desta fase.** Dez casos em um dia, todos evitados por abrir a
+página em vez de confiar no nome: `asos.com` é a gigante de moda (a ASOS da fila é brasileira, de
+Dermosex — só se acha pelas submarcas), `inotec.com.br` é telecom, `cristofoli.com.br` é sapato,
+`astra.com` é foguete, `casita.com` é moradia estudantil, `nobre.com.br` é seguradora,
+`selecta.com` é food tech, `aquasonus.com` é advocacia, `magnific.com` é IA, `indaia.com.br` é
+água mineral (a Indaiá da fila é a **Indaiá Bengalas**, fabricante de muletas e andadores).
+O pior teria sido a **Neve**: a Viveo tem uma "Neve Medical" no grupo, mas a Neve da fila é papel
+higiênico de EAN 7891172, ou seja **Kimberly-Clark**. Conferir o EAN antes de gravar.
+
+### O navegador resolve o que HTTP não resolve — e às vezes diz "não"
+
+Site que renderiza por JavaScript ou está atrás de Cloudflare **não é marca sem contato**. Abrindo
+no Chrome: `Lenços Presidente` (WhatsApp rotulado + catálogo de lojistas), `Mili` (WhatsApp +
+formulário com assunto "Solicitação de Representante e Vendas"), `VOLLO` (formulário PJ que aceita
+**ecommerce**, não só loja física), `JadePro`, `D'água Natural`, `Essência do Brasil`, `FGM`. A
+Accumed subiu de 0,7 para 0,9 ao expor `comercial@accumed.com.br` e o telefone do **setor
+comercial** (21) 2126-1600, muito melhor que o 0800.
+
+**Duas descobertas que economizam tempo ao dizer não:**
+
+- **I Wanna Sleep** tem portal de revenda próprio, mas o formulário exige aceitar que *"não são
+  realizadas vendas em atacado para: Consumo Próprio/**Marketplace**"*. Seller de marketplace está
+  explicitamente fora. Gravada `sem_contato` com `confidence 0.9` — a informação é certa, o canal é
+  que não serve. Mesmo caso da **Invictus**, que exige **loja física ativa**.
+- **Cremer**: `cremer.com.br` devolve erro Akamai **até em navegador real** — o domínio está
+  quebrado para todo mundo, não é bloqueio a robô. O domínio vivo é **`cremer.net.br`** (informado
+  pelo dono).
+
+### Viveo Private Label: uma porta de tipo diferente
+
+Atrás da Cremer está o grupo **Viveo** (Cremer, Mafra, Neve Medical, Prevena, Tecnocold, Health Log,
+Humania, Insuma e uma divisão **Private Label**). O Private Label diz, com estas palavras, que
+oferece produtos "para marcas nacionais e internacionais", com **parques fabris próprios**, em
+higiene infantil e adulta, toalhas umedecidas, cuidados pessoais, proteção, beleza e bem-estar —
+as mesmas categorias já varridas. Isso não é revenda: é **mandar fabricar com marca própria**, e
+não disputa Buy Box com ninguém. Gravado como `viveo-private-label`, confidence 0,5 porque a
+página `/fale-conosco/` não renderizou nem no navegador.
+
+### Regra que o schema não garante, e por isso está aqui
+
+`v_src_brands` esconde fornecedor com `status = 'descartado'`. Então **nunca use `descartado` para
+marca genérica**: a linha some do agregado, a marca parece nunca procurada e volta para a fila para
+sempre — o oposto do que a 0052 existe para evitar. Use `sem_contato` com o motivo no `notes`.
+
+Também há índice único em `(tenant_id, lower(brand_name), coalesce(company_name,''))`: duas linhas
+com o mesmo nome e a mesma empresa batem em `23505` e **o lote inteiro falha**, porque o PostgREST
+escreve tudo numa transação. Alias de grafia só faz sentido quando `marca_chave()` difere —
+`BONI` × `BONINATURAL` sim, `Protfral` × `ProtFral` não.
+
+### Clusters que se formaram (útil para priorizar)
+
+Alguns nichos já têm vários fornecedores com canal, então marca nova ali rende pouco:
+**metais/banheiro** (Civitt, Samer Metais, Kromus, Alpha Hidrometais, Perflex),
+**travesseiro/colchão** (Theva, BF Colchões, Luckspuma, TRP Imports, Marcbrayn, Decolab),
+**balança** (Welmy, Ramuza, Sanny), **meia de compressão** (Sigvaris, Venosan, Kestal, Ergo
+Premium), **odontológico** (PowerDent, Essence Dental, JadePro, Bluem),
+**bem-estar sexual** (Intt, Monster D, Prazer&Cia, Arte Sedução, HotFlowers e o atacadista **Garji**,
+que cobre a categoria inteira).
+
+E dois fornecedores que **não vieram da fila** e valem mais que várias que vieram: **Garji**
+(atacadista de todo o nicho de sex shop) e **Lenços Presidente** (maior fabricante de lenços de
+algodão da América Latina — cobre sozinha La closure, KISS e MemoryHanky, que não têm fábrica).
+
 ## Sourcing — estado em 16/09/2026 (sessão 9)
 
 ### O pipeline que existe e funciona
@@ -843,39 +960,47 @@ Ajustes feitos na sessão 2 por causa disso:
    (candidato forte); na Amazon, `ADIP-SUPER-FBA` → `7908598900661` (confirmar). O kit `DOHLER-*`
    depende da decisão sobre kit de 2 produtos e ficou de fora por escolha do dono.
 
-### Sourcing — onde retomar (16/09)
-1. **Nada pendente de migration** — 0034 a 0050 aplicadas. `KEEPA_API_KEY` está no Railway e o cron
-   do `sourcing` subiu (a linha "cron do sourcing agendado" aparece no log da subida do worker).
-2. **A varredura anda sozinha.** Não há nada a rodar à mão: o worker pega o próximo item de
-   `src_sweep` a cada 15 min. Para acompanhar, `sync_runs where job = 'sourcing'` e `src_searches`
-   (a coluna `truncado` é a que importa — se vier `true`, o Keepa achou mais do que entregou).
-3. **O que decidir quando o freio bater** (~Brinquedos e Jogos): segundo projeto free, poda por EAN,
-   ou Pro. Ver "O freio de espaço" acima. Antes disso, **recalibrar a taxa de aprovação** com ~10
-   buscas reais — se ficar em 13%, o espaço deixa de ser o gargalo que parece hoje.
-4. **REFAZER a prospecção de fornecedor.** É o `???` do pipeline e a decisão em aberto. Os scripts
-   antigos foram apagados; a skill `prospectar-fornecedores` guarda o que se aprendeu e serve de
-   base. Hipótese principal: o **bot de navegador do dono**, porque as falhas de 15/09 foram por
-   bloqueio técnico (site só JS, 403), exatamente o que navegador resolve e `web_search` não.
-   `src_suppliers` tem 55 linhas da prospecção antiga, incluindo 4 contatos achados à mão.
-5. **Fila de trabalho:** `v_src_marcas_a_prospectar`, 277 marcas com fabricante nacional. Topo por
-   venda confirmada: RelaxMedic (R$ 179 mil/mês, 1,8 ofertas), Paulo Cezar Enxovais (R$ 62 mil/mês),
-   Multilaser (R$ 64,5 mil/mês).
-6. **O bot continua a detalhar** — fila em `v_src_asins_pendentes`, teto de 10.000/dia pela UI.
-7. **A árvore está mapeada até o nível 6** — 3.501 nós em `v_src_categorias`, com %Amazon,
-   ofertas, ticket e marcas. O mapeamento inteiro custou ~330 tokens. Livros, Jardim e Piscina e
-   eBooks Kindle ficaram de fora de propósito. Não há mais o que mapear no corte de 30 mil
-   produtos, exceto 10 nós de Moda que ninguém pediu.
-8. **Calibrar avaliação→venda** com os produtos que têm `monthly_sold` real — sem constante chutada.
-9. **Decidir sobre os 3.780 sem EAN** (43% do lote): ficam sem classificação de origem, e o filtro
-   nacional não os alcança.
-10. **Marcas sem canal direto**: Littmann (3M), Kendall e BIC vendem só por distribuidor autorizado.
-   Conferir o teto de custo antes de insistir.
-11. **Dívida técnica ainda aberta:**
+### Sourcing — onde retomar (17/09)
+1. **Nada pendente de migration** — 0034 a 0055 aplicadas. `KEEPA_API_KEY` está no Railway e o cron
+   do `sourcing` roda a cada 15 min, sem erro nas últimas 24 rodadas.
+2. **A varredura anda sozinha.** Nada a rodar à mão. Para acompanhar: `sync_runs where job =
+   'sourcing'` e `src_searches` (a coluna `truncado` é a que importa). Saúde e Bem-Estar e Bebês
+   estão fechadas; Pet Shop em andamento; depois Brinquedos e Jogos, Cozinha, Casa e o resto.
+3. **O que decidir quando o freio de espaço bater** (~Brinquedos e Jogos): segundo projeto free,
+   poda por EAN, ou Pro. Hoje está longe — 23.007 candidatos + 25.803 na fila contra teto de 330
+   mil. Antes disso, **recalibrar `src_taxa_aprovacao_max`**: o valor em uso é 31% e o medido ficou
+   entre 7,9% e 15,2%.
+4. **A prospecção está em dia.** Toda marca com 2+ produtos nacionais foi trabalhada: 352
+   fornecedores, **192 com canal que uma IA consegue usar**. Sobraram as **338 marcas de 1 produto**,
+   que o dono mandou deixar para depois — é trabalho mecânico (prefixo GS1, título quebrado, EAN
+   misto) e o perfil certo para o bot, não para busca manual.
+5. **O que ficou para o bot de navegador**, com URL já mapeada em `notes`: Protfral, Tecnoark,
+   Texmed, Famivita, Akmos e Importway (a extensão do Chrome bloqueou por permissão de domínio).
+   Mais a `Viveo /fale-conosco/`, que não renderizou nem no navegador.
+6. **Marcas que precisam de outro caminho, não de navegador:** Balmak e Pessini (empresas reais, o
+   domínio óbvio não resolve — vale busca web), e as sem rastro nenhum (Broonell, Lar Conforto,
+   Panda Plus, Zatla...), cujo único fio é o prefixo GS1 na base da GS1 Brasil.
+7. **Fase 3 ainda não começou.** Ninguém foi abordado. Os 192 canais estão gravados com
+   `contato_preferencial` e, quando é formulário, com os campos lidos em `formulario_campos` — foi
+   escrito para o bot preencher sem redescobrir a página. Antes de disparar, reler os `notes`: há
+   marcas que **recusam marketplace por escrito** (I Wanna Sleep) ou exigem **loja física**
+   (Invictus), e abordá-las queima tempo e reputação de sender.
+8. **Oportunidade de tipo diferente:** `viveo-private-label` — fabricar com marca própria em vez de
+   revender. Não concorre com nada do funil atual.
+9. **O bot continua a detalhar** — fila em `v_src_asins_pendentes`, uma passada por dia.
+10. **A árvore está mapeada até o nível 6** — 3.501 nós em `v_src_categorias`. Nada a mapear no
+   corte de 30 mil produtos, exceto 10 nós de Moda que ninguém pediu.
+11. **Calibrar avaliação→venda** com os produtos que têm `monthly_sold` real — sem constante chutada.
+12. **Decidir sobre os produtos sem EAN** (~43% do lote): ficam sem classificação de origem, e o
+   filtro nacional não os alcança.
+13. **Dívida técnica ainda aberta:**
    - `orders.ts` grava `items_synced: false` para todo pedido paginado, inclusive os que já tinham
      itens → qualquer reinício de backfill refaz tudo. Ideia: só marcar `false` quando `last_updated`
-     mudou de fato. (Não morde mais no dia a dia agora que o backfill acabou, mas morde no próximo.)
+     mudou de fato.
    - `ordersBackfillReport()` (relatório em massa) segue não implementado.
    - `saveRaw` grava o payload de **cada página** do `finances`. A 0027 poda, mas a escrita continua.
+   - `docs/sourcing/_tmp_sonda.mjs` e `_tmp_sonda_massa.mjs` são scripts de sessão, não commitados.
+     Se a sondagem de domínio virar rotina, vale promovê-los a ferramenta de verdade.
 
 ### Referência — o que a sessão 4 deixou pendente e já foi resolvido
 3. ~~**Conferir se o `refresh_dashboard()` voltou a passar**~~ — resolvido pela 0026. Diagnóstico original:
