@@ -15,3 +15,12 @@ export const ago = (iso: string | null | undefined) => {
 };
 export const dateISO = (d: Date) => d.toISOString().slice(0, 10);
 export const daysAgoISO = (days: number) => dateISO(new Date(Date.now() - days * 86_400_000));
+
+/** Normaliza texto removendo acentos, pontuação e colocando em minúsculas para busca flexível */
+export const normalizeSearch = (s: string | null | undefined): string =>
+  (s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+

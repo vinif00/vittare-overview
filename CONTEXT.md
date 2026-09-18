@@ -1101,6 +1101,13 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-17** — Sessão 11 (cont.): **Busca inteligente, reordenação de colunas e correção de margem/frete no ML**:
+  - `TableSearchBar.tsx` e `normalizeSearch` (em `lib/format.ts`): busca responsiva sem acentos/case por SKU, Título e ASIN/MLB em `/produtos` e `/ml/anuncios`.
+  - Reordenação de colunas em ambas as telas unificadas (Amazon e ML) priorizando: SKU/Identificação, Preço Atual, Vendas 30d, Margem 30d, Tráfego e Estoque antes de colunas complementares.
+  - **Diagnóstico e correção da margem unitária/frete no Mercado Livre (`/ml/anuncios`)**:
+    - `0056_ml_frete_provisorio.sql`: cobre a janela de 24–48h na qual a comissão é faturada mas a linha de frete da transportadora ainda não caiu na fatura, provisionando o frete do pedido para evitar margem ilusória.
+    - Corrigido o cálculo de margem unitária e breakeven em `/ml/anuncios`: removida trava rígida de 20% de comissão máxima que quebrava produtos com frete pesado pago pelo vendedor (ex.: Cadeira D400 `MLB6574788182`, onde as deduções totais do ML chegam a ~24,2%). Para itens com vendas recentes, utiliza a margem unitária líquida apurada (`gross_margin30 / units30`) e taxa efetiva deduzida de frete, sincronizando perfeitamente a exibição do Preço Atual, Breakeven e Simulador de Recompra.
+
 - **2026-09-17** — Sessão 11: **Link do anúncio nos SKUs do Mercado Livre**: `urlMl(permalink, itemId)`
   adicionada a `components/LinkAnuncio.tsx` e aplicada em todas as telas do ML onde o SKU é exibido
   (Anúncios, Estoque, Conversão, Vendas Diárias, Publicidade e Configurações vinculados/não vinculados).

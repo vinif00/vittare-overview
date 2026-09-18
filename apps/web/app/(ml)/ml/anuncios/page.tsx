@@ -3,7 +3,8 @@ import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { RecompraSimulador } from "@/components/RecompraSimulador";
-import { money, n, pct } from "@/lib/format";
+import { TableSearchBar } from "@/components/TableSearchBar";
+import { money, n, pct, normalizeSearch } from "@/lib/format";
 
 const statusLabel: Record<string, string> = {
   active: "Ativo",
@@ -29,17 +30,30 @@ const levelClass: Record<string, string> = {
 const tone = (v: number | null | undefined) =>
   v == null ? "text-muted" : v < 0 ? "text-neg" : v < 0.08 ? "text-warn" : "text-pos";
 
-export default async function MlItemsPage() {
-  const [rows, settings] = await Promise.all([getMlProductSummary(), getMlSettings()]);
+type Query = { q?: string };
+
+export default async function MlItemsPage({ searchParams }: { searchParams?: Promise<Query> }) {
+  const query = (await searchParams)?.q?.trim() ?? "";
+  const [allRows, settings] = await Promise.all([getMlProductSummary(), getMlSettings()]);
   const taxPct = settings?.tax_pct ?? 0.095;
 
-  const totRevenue = rows.reduce((s, r) => s + (r.revenue30 ?? 0), 0);
-  const totUnits = rows.reduce((s, r) => s + (r.units30 ?? 0), 0);
-  const totMargin = rows.reduce((s, r) => s + (r.gross_margin30 ?? 0), 0);
-  const totAds = rows.reduce((s, r) => s + (r.ads_cost30 ?? 0), 0);
-  const totMarginAfterAds = rows.reduce((s, r) => s + (r.margin_after_ads30 ?? 0), 0);
-  const fullCount = rows.filter((r) => r.logistic_type === "fulfillment").length;
-  const semCusto = rows.filter((r) => r.unit_cost == null);
+  const qNorm = normalizeSearch(query);
+  const rows = qNorm
+    ? allRows.filter((r) => {
+        const skuMatch = normalizeSearch(r.seller_sku).includes(qNorm);
+        const titleMatch = normalizeSearch(r.title).includes(qNorm);
+        const itemMatch = normalizeSearch(r.item_id).includes(qNorm);
+        return skuMatch || titleMatch || itemMatch;
+      })
+    : allRows;
+
+  const totRevenue = allRows.reduce((s, r) => s + (r.revenue30 ?? 0), 0);
+  const totUnits = allRows.reduce((s, r) => s + (r.units30 ?? 0), 0);
+  const totMargin = allRows.reduce((s, r) => s + (r.gross_margin30 ?? 0), 0);
+  const totAds = allRows.reduce((s, r) => s + (r.ads_cost30 ?? 0), 0);
+  const totMarginAfterAds = allRows.reduce((s, r) => s + (r.margin_after_ads30 ?? 0), 0);
+  const fullCount = allRows.filter((r) => r.logistic_type === "fulfillment").length;
+  const semCusto = allRows.filter((r) => r.unit_cost == null);
 
   return (
     <div className="space-y-5">
@@ -68,7 +82,7 @@ export default async function MlItemsPage() {
         />
         <Kpi
           label="Anúncios no Full"
-          value={`${fullCount}/${rows.length}`}
+          value={`${fullCount}/${allRows.length}`}
           hint={semCusto.length > 0 ? `${semCusto.length} sem custo vinculado` : "todos com custo vinculado"}
           tone={semCusto.length > 0 ? "warn" : "pos"}
         />
@@ -81,8 +95,20 @@ export default async function MlItemsPage() {
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {allRows.length > 0 && (
+        <TableSearchBar
+          placeholder="Buscar por SKU, título do anúncio ou MLB…"
+          totalCount={allRows.length}
+          filteredCount={rows.length}
+        />
+      )}
+
+      {allRows.length === 0 ? (
         <Empty title="Nenhum anúncio sincronizado">Rode <code>npm run sync -- ml_items</code>.</Empty>
+      ) : rows.length === 0 ? (
+        <Empty title="Nenhum anúncio encontrado para a busca">
+          Tente buscar por outro termo, SKU ou ID do Mercado Livre (MLB).
+        </Empty>
       ) : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
           <table className="data">
@@ -91,35 +117,45 @@ export default async function MlItemsPage() {
                 <th className="w-12"></th>
                 <th>SKU / Anúncio</th>
                 <th className="r">Preço Atual<div className="text-xs font-normal text-faint">margem/un. · eq.</div></th>
-                <th className="r">Custo un.</th>
-                <th title="Simule a margem líquida no preço de venda ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
                 <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
                 <th className="r">Margem 30d<div className="text-xs font-normal text-faint">bruta · %</div></th>
                 <th className="r">Tráfego<div className="text-xs font-normal text-faint">visitas · conv.</div></th>
+                <th className="r">Estoque<div className="text-xs font-normal text-faint">un. · cobertura</div></th>
                 <th className="r">Mercado Ads<div className="text-xs font-normal text-faint">investido · ACOS</div></th>
                 <th className="r">Margem − ads<div className="text-xs font-normal text-faint">líquida final</div></th>
-                <th className="r">Estoque<div className="text-xs font-normal text-faint">un. · cobertura</div></th>
+                <th className="r">Custo un.</th>
+                <th title="Simule a margem líquida no preço de venda ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => {
-                // Estimativa de comissão do ML (se teve vendas recentes, usa a real; senão padrão 12%)
-                const histCommission =
-                  r.units30 > 0 && r.revenue30 > 0 && r.gross_margin30 != null
-                    ? (r.revenue30 - r.gross_margin30 - (r.unit_cost ?? 0) * r.units30) / r.revenue30 - taxPct
-                    : 0.12;
-                const commissionPct = Math.max(0.08, Math.min(0.20, Number.isFinite(histCommission) ? histCommission : 0.12));
-
                 const price = r.price ?? 0;
                 const cost = r.unit_cost ?? 0;
+                const fallbackCommission = 0.12;
+
+                // Se o anúncio teve vendas nos últimos 30 dias, a margem unitária real é exatamente a média do que sobrou por unidade (gross_margin30 / units30)
+                const hasSales = r.units30 > 0 && r.gross_margin30 != null && r.unit_cost != null;
+                const realUnitMargin = hasSales ? r.gross_margin30 / r.units30 : null;
+
+                // Taxa efetiva do ML (comissão + frete líquido) deduzida da margem real:
+                const effectiveFeePerUnit =
+                  hasSales && price > 0 && r.unit_cost != null && realUnitMargin != null
+                    ? Math.max(0, price * (1 - taxPct) - r.unit_cost - realUnitMargin)
+                    : 0;
+
                 const unitMargin =
                   price > 0 && r.unit_cost != null
-                    ? price * (1 - commissionPct - taxPct) - cost
+                    ? hasSales
+                      ? realUnitMargin
+                      : price * (1 - fallbackCommission - taxPct) - cost
                     : null;
                 const unitMarginPct = price > 0 && unitMargin != null ? unitMargin / price : null;
+
                 const breakeven =
-                  1 - commissionPct - taxPct > 0 && r.unit_cost != null
-                    ? cost / (1 - commissionPct - taxPct)
+                  1 - taxPct > 0 && r.unit_cost != null
+                    ? hasSales
+                      ? (cost + effectiveFeePerUnit) / (1 - taxPct)
+                      : cost / (1 - fallbackCommission - taxPct)
                     : null;
 
                 const logisticName = logisticLabel[r.logistic_type ?? ""] ?? r.logistic_type ?? "—";
@@ -186,29 +222,13 @@ export default async function MlItemsPage() {
                       )}
                     </td>
 
-                    {/* 4. Custo Unitário */}
-                    <td className={`r whitespace-nowrap ${r.unit_cost == null ? "text-warn" : "text-muted"}`}>
-                      {r.unit_cost == null ? "sem custo" : money(r.unit_cost, true)}
-                    </td>
-
-                    {/* 5. Simulador de Recompra */}
-                    <td className="whitespace-nowrap">
-                      <RecompraSimulador
-                        currentCost={r.unit_cost}
-                        myPrice={r.price}
-                        commissionPct={commissionPct}
-                        taxPct={taxPct}
-                        label="No anúncio:"
-                      />
-                    </td>
-
-                    {/* 6. Vendas 30d */}
+                    {/* 4. Vendas 30d */}
                     <td className="r whitespace-nowrap">
                       <div className="font-medium">{n(r.units30)} un.</div>
                       <div className="text-xs text-muted">{money(r.revenue30)}</div>
                     </td>
 
-                    {/* 7. Margem 30d */}
+                    {/* 5. Margem 30d */}
                     <td className="r whitespace-nowrap">
                       <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
                         {money(r.gross_margin30)}
@@ -216,13 +236,23 @@ export default async function MlItemsPage() {
                       <div className="text-xs text-muted">{pct(r.margin_pct30)}</div>
                     </td>
 
-                    {/* 8. Tráfego & Conversão */}
+                    {/* 6. Tráfego & Conversão */}
                     <td className="r whitespace-nowrap">
                       <div>{n(r.visits30)} visitas</div>
                       <div className="text-xs text-muted">{pct(r.conversion30)} conv.</div>
                     </td>
 
-                    {/* 9. Mercado Ads */}
+                    {/* 7. Estoque & Cobertura */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.stock_qty)} un.</div>
+                      <div className="mt-0.5">
+                        <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
+                          {r.days_left == null ? "—" : `${n(r.days_left)} d`}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* 8. Mercado Ads */}
                     <td className="r whitespace-nowrap">
                       <div className={Number(r.ads_cost30) > 0 ? "font-medium" : "text-faint"}>
                         {Number(r.ads_cost30) > 0 ? money(r.ads_cost30, true) : "—"}
@@ -234,7 +264,7 @@ export default async function MlItemsPage() {
                       )}
                     </td>
 
-                    {/* 10. Margem − Ads (Líquida Final) */}
+                    {/* 9. Margem − Ads (Líquida Final) */}
                     <td className="r whitespace-nowrap">
                       <div className={`font-medium ${Number(r.margin_after_ads30) >= 0 ? "text-pos" : "text-neg"}`}>
                         {money(r.margin_after_ads30)}
@@ -244,14 +274,21 @@ export default async function MlItemsPage() {
                       </div>
                     </td>
 
-                    {/* 11. Estoque & Cobertura */}
-                    <td className="r whitespace-nowrap">
-                      <div>{n(r.stock_qty)} un.</div>
-                      <div className="mt-0.5">
-                        <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
-                          {r.days_left == null ? "—" : `${n(r.days_left)} d`}
-                        </span>
-                      </div>
+                    {/* 10. Custo Unitário */}
+                    <td className={`r whitespace-nowrap ${r.unit_cost == null ? "text-warn" : "text-muted"}`}>
+                      {r.unit_cost == null ? "sem custo" : money(r.unit_cost, true)}
+                    </td>
+
+                    {/* 11. Simulador de Recompra */}
+                    <td className="whitespace-nowrap">
+                      <RecompraSimulador
+                        currentCost={r.unit_cost}
+                        myPrice={r.price}
+                        commissionPct={hasSales ? 0 : fallbackCommission}
+                        fixedFee={effectiveFeePerUnit}
+                        taxPct={taxPct}
+                        label="No anúncio:"
+                      />
                     </td>
                   </tr>
                 );

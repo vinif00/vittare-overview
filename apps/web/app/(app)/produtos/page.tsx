@@ -5,7 +5,8 @@ import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 import { RecompraSimulador } from "@/components/RecompraSimulador";
-import { money, n, pct, ago } from "@/lib/format";
+import { TableSearchBar } from "@/components/TableSearchBar";
+import { money, n, pct, ago, normalizeSearch } from "@/lib/format";
 
 const levelClass: Record<string, string> = {
   critical: "bg-neg-soft text-neg",
@@ -17,8 +18,11 @@ const levelClass: Record<string, string> = {
 const tone = (v: number | null | undefined) =>
   v == null ? "text-muted" : v < 0 ? "text-neg" : v < 0.08 ? "text-warn" : "text-pos";
 
-export default async function ProductsPage() {
-  const [rows, skus, pricing, changes] = await Promise.all([
+type Query = { q?: string };
+
+export default async function ProductsPage({ searchParams }: { searchParams?: Promise<Query> }) {
+  const query = (await searchParams)?.q?.trim() ?? "";
+  const [allRows, skus, pricing, changes] = await Promise.all([
     getProductSummary(),
     getSkuMap(),
     getSkuPricing(),
@@ -27,13 +31,23 @@ export default async function ProductsPage() {
 
   const imageBySku = new Map(skus.map((s) => [s.seller_sku, s.image_url]));
   const pricingBySku = new Map(pricing.map((p) => [p.seller_sku, p]));
-  const missing = rows.filter((r) => r.avg_unit_cost == null);
+  const missing = allRows.filter((r) => r.avg_unit_cost == null);
   const workerConfigured = !!process.env.WORKER_URL && !process.env.WORKER_URL.includes("PLACEHOLDER");
   const lastPricingFetch = pricing.map((r) => r.fetched_at).filter(Boolean).sort().at(-1);
 
-  const totRevenue = rows.reduce((s, r) => s + (r.revenue30 ?? 0), 0);
-  const totMargin = rows.reduce((s, r) => s + (r.gross_margin30 ?? 0), 0);
-  const totUnits = rows.reduce((s, r) => s + (r.units30 ?? 0), 0);
+  const qNorm = normalizeSearch(query);
+  const rows = qNorm
+    ? allRows.filter((r) => {
+        const skuMatch = normalizeSearch(r.seller_sku).includes(qNorm);
+        const titleMatch = normalizeSearch(r.title).includes(qNorm);
+        const asinMatch = normalizeSearch(r.asin).includes(qNorm);
+        return skuMatch || titleMatch || asinMatch;
+      })
+    : allRows;
+
+  const totRevenue = allRows.reduce((s, r) => s + (r.revenue30 ?? 0), 0);
+  const totMargin = allRows.reduce((s, r) => s + (r.gross_margin30 ?? 0), 0);
+  const totUnits = allRows.reduce((s, r) => s + (r.units30 ?? 0), 0);
   const bbMine = pricing.filter((p) => p.my_is_buybox === true).length;
 
   return (
@@ -58,13 +72,13 @@ export default async function ProductsPage() {
         />
         <Kpi
           label="Ofertas em destaque"
-          value={`${bbMine}/${rows.length}`}
+          value={`${bbMine}/${allRows.length}`}
           tone={bbMine > 0 ? "pos" : undefined}
           hint="Buy Box sua no momento"
         />
         <Kpi
           label="SKUs cadastrados"
-          value={String(rows.length)}
+          value={String(allRows.length)}
           hint={missing.length > 0 ? `${missing.length} sem custo vinculado` : "todos com custo vinculado"}
           tone={missing.length > 0 ? "warn" : "pos"}
         />
@@ -76,8 +90,20 @@ export default async function ProductsPage() {
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {allRows.length > 0 && (
+        <TableSearchBar
+          placeholder="Buscar por SKU, nome do produto ou ASIN…"
+          totalCount={allRows.length}
+          filteredCount={rows.length}
+        />
+      )}
+
+      {allRows.length === 0 ? (
         <Empty title="Nenhum SKU mapeado">O job &quot;listings&quot; cria o mapa SKU ↔ ASIN a partir da Amazon.</Empty>
+      ) : rows.length === 0 ? (
+        <Empty title="Nenhum produto encontrado para a busca">
+          Tente buscar por outro termo, SKU ou ASIN.
+        </Empty>
       ) : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
           <table className="data">
@@ -86,14 +112,14 @@ export default async function ProductsPage() {
                 <th className="w-12"></th>
                 <th>SKU / Produto</th>
                 <th className="r">Meu Preço<div className="text-xs font-normal text-faint">margem/un. · eq.</div></th>
-                <th className="r">Oferta em destaque<div className="text-xs font-normal text-faint">total · margem</div></th>
-                <th className="r" title="Preço estimado pela Amazon para ganhar a oferta em destaque (FOEP)">Preço p/ destaque<div className="text-xs font-normal text-faint">FOEP · margem</div></th>
-                <th className="r">Custo un.</th>
-                <th title="Simule a margem no preço atual e na Buy Box ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
                 <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
                 <th className="r">Margem 30d<div className="text-xs font-normal text-faint">líquida · %</div></th>
                 <th className="r">Tráfego<div className="text-xs font-normal text-faint">sessões · conv.</div></th>
                 <th className="r">Estoque<div className="text-xs font-normal text-faint">un. · cobertura</div></th>
+                <th className="r">Oferta em destaque<div className="text-xs font-normal text-faint">total · margem</div></th>
+                <th className="r" title="Preço estimado pela Amazon para ganhar a oferta em destaque (FOEP)">Preço p/ destaque<div className="text-xs font-normal text-faint">FOEP · margem</div></th>
+                <th className="r">Custo un.</th>
+                <th title="Simule a margem no preço atual e na Buy Box ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
                 <th className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]">Ação</th>
               </tr>
             </thead>
@@ -163,7 +189,39 @@ export default async function ProductsPage() {
                       )}
                     </td>
 
-                    {/* 4. Oferta em Destaque (Buy Box) */}
+                    {/* 4. Vendas 30d */}
+                    <td className="r whitespace-nowrap">
+                      <div className="font-medium">{n(r.units30)} un.</div>
+                      <div className="text-xs text-muted">{money(r.revenue30)}</div>
+                    </td>
+
+                    {/* 5. Margem 30d */}
+                    <td className="r whitespace-nowrap">
+                      <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
+                        {money(r.gross_margin30)}
+                      </div>
+                      <div className="text-xs text-muted">{pct(r.margin_pct30)}</div>
+                    </td>
+
+                    {/* 6. Tráfego & Conversão */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.sessions)} sessões</div>
+                      <div className="text-xs text-muted">
+                        {pct(r.conversion)} conv. · {pct(r.buy_box_pct, 0)} BB
+                      </div>
+                    </td>
+
+                    {/* 7. Estoque & Cobertura */}
+                    <td className="r whitespace-nowrap">
+                      <div>{n(r.stock_total)} un.</div>
+                      <div className="mt-0.5">
+                        <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
+                          {r.days_left == null ? "—" : `${n(r.days_left)} d`}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* 8. Oferta em Destaque (Buy Box) */}
                     <td className="r whitespace-nowrap">
                       {pr?.buybox_exists ? (
                         <>
@@ -196,7 +254,7 @@ export default async function ProductsPage() {
                       )}
                     </td>
 
-                    {/* 5. Preço p/ Destaque (FOEP) */}
+                    {/* 9. Preço p/ Destaque (FOEP) */}
                     <td className={`r whitespace-nowrap ${pr?.foep_price != null ? tone(pr.foep_price > 0 ? (pr.margin_at_foep ?? 0) / pr.foep_price : null) : "text-muted"}`}>
                       {pr?.foep_price != null ? (
                         <>
@@ -213,12 +271,12 @@ export default async function ProductsPage() {
                       )}
                     </td>
 
-                    {/* 6. Custo Unitário */}
+                    {/* 10. Custo Unitário */}
                     <td className={`r whitespace-nowrap ${r.avg_unit_cost == null ? "text-warn" : "text-muted"}`}>
                       {r.avg_unit_cost == null ? "sem custo" : money(r.avg_unit_cost, true)}
                     </td>
 
-                    {/* 7. Simulador de Recompra */}
+                    {/* 11. Simulador de Recompra */}
                     <td className="whitespace-nowrap">
                       <RecompraSimulador
                         currentCost={r.avg_unit_cost ?? pr?.unit_cost ?? null}
@@ -228,38 +286,6 @@ export default async function ProductsPage() {
                         fixedFee={pr?.fixed_fee ?? 14}
                         taxPct={pr?.tax_pct ?? 0}
                       />
-                    </td>
-
-                    {/* 8. Vendas 30d */}
-                    <td className="r whitespace-nowrap">
-                      <div className="font-medium">{n(r.units30)} un.</div>
-                      <div className="text-xs text-muted">{money(r.revenue30)}</div>
-                    </td>
-
-                    {/* 8. Margem 30d */}
-                    <td className="r whitespace-nowrap">
-                      <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
-                        {money(r.gross_margin30)}
-                      </div>
-                      <div className="text-xs text-muted">{pct(r.margin_pct30)}</div>
-                    </td>
-
-                    {/* 9. Tráfego & Conversão */}
-                    <td className="r whitespace-nowrap">
-                      <div>{n(r.sessions)} sessões</div>
-                      <div className="text-xs text-muted">
-                        {pct(r.conversion)} conv. · {pct(r.buy_box_pct, 0)} BB
-                      </div>
-                    </td>
-
-                    {/* 10. Estoque & Cobertura */}
-                    <td className="r whitespace-nowrap">
-                      <div>{n(r.stock_total)} un.</div>
-                      <div className="mt-0.5">
-                        <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
-                          {r.days_left == null ? "—" : `${n(r.days_left)} d`}
-                        </span>
-                      </div>
                     </td>
 
                     {/* 11. Ação (Igualar / Subir / Feedback) */}
