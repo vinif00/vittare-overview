@@ -1101,6 +1101,13 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-17** — Sessão 11 (cont.): **Blindagem contra remessas parciais na Amazon (`0060_amazon_remessas_completas.sql`)**:
+  - Investigado caso do guarda-chuva `CHUVA-906AZUL`: no pedido mais recente (702-3323166-5629042, de 2 un. a R$ 159,77 cada = R$ 319,54), a Amazon postou a remessa de apenas 1 das 2 unidades (Principal R$ 159,77 e FBA R$ 6,00), mas cobrou a comissão das duas unidades juntas (R$ 43,13).
+  - Isso gerava duas distorções absurdas:
+    1. A comissão parecia ter dobrado para 27,00% (`R$ 43,13 / R$ 159,77`), fazendo a margem no preço de R$ 150 parecer negativa (-R$ 9,58).
+    2. O FBA era dividido por 2 unidades (`R$ 6,00 / 2`), aparecendo como R$ 3,00 em vez de R$ 6,00.
+  - `0060_amazon_remessas_completas.sql`: exige que o pedido adotado na view seja de 1 unidade (`quantity = 1`) ou que todo o principal já tenha sido faturado (`abs(principal - item_price) < 1.00`). Com isso, seleciona o pedido faturado integralmente de 02/09: comissão real de 13,50%, FBA de R$ 6,00 e margem a R$ 150 volta a ser positiva (+R$ 7,66 / +5,1%).
+
 - **2026-09-17** — Sessão 11 (cont.): **Amazon: comissão e frete FBA do último pedido (`0059_amazon_ultimo_frete_comissao.sql`) e conciliação de margem**:
   - **Diferença de margem 30d (Produtos R$ 16.774 vs Visão Geral R$ 10.414)**:
     - Explicado e conciliado: a aba de Produtos exibe a **Margem Bruta** dos produtos (`Receita - Taxas - Custo - Imposto` = R$ 16.773,82). A aba Visão Geral exibe como KPI de destaque a **Margem Líquida** (`Margem Bruta - R$ 6.140,28 de Publicidade/Ads` = R$ 10.633,54). Na tabela diária da Visão Geral, a soma da coluna Margem Bruta bate centavo por centavo com os R$ 16.773,82 de Produtos.
