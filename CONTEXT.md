@@ -1101,12 +1101,28 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-17** — Sessão 11 (cont.): **Amazon: comissão e frete FBA do último pedido (`0059_amazon_ultimo_frete_comissao.sql`) e conciliação de margem**:
+  - **Diferença de margem 30d (Produtos R$ 16.774 vs Visão Geral R$ 10.414)**:
+    - Explicado e conciliado: a aba de Produtos exibe a **Margem Bruta** dos produtos (`Receita - Taxas - Custo - Imposto` = R$ 16.773,82). A aba Visão Geral exibe como KPI de destaque a **Margem Líquida** (`Margem Bruta - R$ 6.140,28 de Publicidade/Ads` = R$ 10.633,54). Na tabela diária da Visão Geral, a soma da coluna Margem Bruta bate centavo por centavo com os R$ 16.773,82 de Produtos.
+  - **Comissão e frete FBA do último pedido na Amazon (`0059_amazon_ultimo_frete_comissao.sql`)**:
+    - O SKU `BIC0948-VIT` aparecia com frete FBA de R$ 3,19 porque no início do ano o item tinha FBA zerado/promocional, e a view fazia a média simples dos últimos 90 dias diluindo os R$ 6,00 atuais com os zeros passados.
+    - `0059_amazon_ultimo_frete_comissao.sql`: atualiza `v_sku_fee_profile` para usar `distinct on (seller_sku) order by purchase_date desc, last_event_at desc`, pegando a comissão real e a taxa FBA unitária do **último pedido faturado**. Assim, alterações na tarifa de frete ou na alíquota de comissão da categoria entram em vigor imediatamente nas margens esperadas, Breakeven e Simulador de Recompra.
+
+- **2026-09-17** — Sessão 11 (cont.): **Detalhamento de taxas no preço atual e calibração de comissão Amazon (13,5%)**:
+  - **Detalhamento visual de taxas/frete embaixo do preço atual**:
+    - Em `/ml/anuncios` e em `/produtos`: adicionada linha discreta em cinza (`text-faint`) abaixo do Preço Atual exibindo a dedução da comissão e frete/FBA no formato `-R$ X,XX · -R$ Y,YY`, com tooltip descritivo completo da alíquota e valores.
+  - **Diagnóstico e correção da comissão da Amazon (`0058_amazon_comissao_13_5.sql`)**:
+    - Investigação de por que a Amazon mostrava 12,0% em vez de 13,5%: nos eventos financeiros reais (`financial_events`), a Amazon debita a taxa de indicação em duas linhas separadas a cada pedido: `Commission` (12,0%) e `AmazonForAllFee` (1,5% do programa "Amazon para Todos").
+    - Na view `v_order_item_fees_real`, o filtro de `referral_fee` incluía apenas `'Commission'` e `'ReferralFee'`. Com isso, o 1,5% sobrava e caía no cálculo de `fixed_fee` (taxa FBA fixa), inflando a tarifa FBA de ~R$ 6,00 para ~R$ 10,20 e fazendo a comissão parecer 12,0% em vez de 13,5%. Além disso, tratava 1,5% como valor fixo em reais no breakeven e simuladores.
+    - `0058_amazon_comissao_13_5.sql`: inclui `'AmazonForAllFee'` no cálculo de `referral_fee` em `v_order_item_fees_real`, ajusta `v_sku_fee_profile` para isolar a tarifa pura de FBA (~R$ 6,00) e comissão de 13,50%, e refresca `mv_sku_pricing`. Ajustados também os fallbacks do simulador em `/produtos`.
+
 - **2026-09-17** — Sessão 11 (cont.): **Busca inteligente, reordenação de colunas e correção de margem/frete no ML**:
   - `TableSearchBar.tsx` e `normalizeSearch` (em `lib/format.ts`): busca responsiva sem acentos/case por SKU, Título e ASIN/MLB em `/produtos` e `/ml/anuncios`.
   - Reordenação de colunas em ambas as telas unificadas (Amazon e ML) priorizando: SKU/Identificação, Preço Atual, Vendas 30d, Margem 30d, Tráfego e Estoque antes de colunas complementares.
   - **Diagnóstico e correção da margem unitária/frete no Mercado Livre (`/ml/anuncios`)**:
     - `0056_ml_frete_provisorio.sql`: cobre a janela de 24–48h na qual a comissão é faturada mas a linha de frete da transportadora ainda não caiu na fatura, provisionando o frete do pedido para evitar margem ilusória.
-    - Corrigido o cálculo de margem unitária e breakeven em `/ml/anuncios`: removida trava rígida de 20% de comissão máxima que quebrava produtos com frete pesado pago pelo vendedor (ex.: Cadeira D400 `MLB6574788182`, onde as deduções totais do ML chegam a ~24,2%). Para itens com vendas recentes, utiliza a margem unitária líquida apurada (`gross_margin30 / units30`) e taxa efetiva deduzida de frete, sincronizando perfeitamente a exibição do Preço Atual, Breakeven e Simulador de Recompra.
+    - `0057_ml_ultimo_frete_pedido.sql`: expõe `last_order_date`, `last_shipping_seller` e `last_commission_pct` em `v_ml_product_summary_30d` via `distinct on` nos pedidos, permitindo que a margem unitária esperada hoje e o Simulador de Recompra adotem imediatamente o frete mais recente do item em vez de diluir na média dos 30 dias se o frete subir.
+    - Corrigido o cálculo de margem unitária e breakeven em `/ml/anuncios`: removida trava rígida de 20% de comissão máxima que quebrava produtos com frete pesado pago pelo vendedor (ex.: Cadeira D400 `MLB6574788182`, onde as deduções totais do ML chegam a ~24,2%). Para itens com vendas recentes, prioriza a taxa e o frete da última venda apurada (`last_shipping_seller` + `last_commission_pct`), sincronizando perfeitamente a exibição do Preço Atual, Breakeven e Simulador de Recompra.
 
 - **2026-09-17** — Sessão 11: **Link do anúncio nos SKUs do Mercado Livre**: `urlMl(permalink, itemId)`
   adicionada a `components/LinkAnuncio.tsx` e aplicada em todas as telas do ML onde o SKU é exibido

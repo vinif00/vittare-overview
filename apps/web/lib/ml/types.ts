@@ -88,6 +88,9 @@ export interface MlProductSummary30d {
   clicks30: number | null;
   ads_units30: number;
   margin_after_ads30: number;
+  last_order_date?: string | null;
+  last_shipping_seller?: number | null;
+  last_commission_pct?: number | null;
 }
 
 export interface MlAdsDaily {

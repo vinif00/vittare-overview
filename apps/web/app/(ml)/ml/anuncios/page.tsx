@@ -116,7 +116,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
               <tr>
                 <th className="w-12"></th>
                 <th>SKU / Anúncio</th>
-                <th className="r">Preço Atual<div className="text-xs font-normal text-faint">margem/un. · eq.</div></th>
+                <th className="r">Preço Atual<div className="text-xs font-normal text-faint">tarifa · frete · margem · eq.</div></th>
                 <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
                 <th className="r">Margem 30d<div className="text-xs font-normal text-faint">bruta · %</div></th>
                 <th className="r">Tráfego<div className="text-xs font-normal text-faint">visitas · conv.</div></th>
@@ -133,27 +133,40 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                 const cost = r.unit_cost ?? 0;
                 const fallbackCommission = 0.12;
 
-                // Se o anúncio teve vendas nos últimos 30 dias, a margem unitária real é exatamente a média do que sobrou por unidade (gross_margin30 / units30)
+                // Prioridade para taxa e frete atuais:
+                // 1. Se o anúncio tem frete/comissão registrados no último pedido realizado, usa o frete do último envio e a comissão real
+                // 2. Senão, se teve vendas nos 30d, usa a margem real média do banco
+                // 3. Fallback: comissão padrão de 12% sem frete fixo
+                const hasLastOrder = r.last_shipping_seller != null || r.last_commission_pct != null;
+                const commissionPct = r.last_commission_pct ?? fallbackCommission;
+                const shippingFee = r.last_shipping_seller ?? 0;
+                const feeAmount = price > 0 ? price * commissionPct : 0;
+
                 const hasSales = r.units30 > 0 && r.gross_margin30 != null && r.unit_cost != null;
                 const realUnitMargin = hasSales ? r.gross_margin30 / r.units30 : null;
 
-                // Taxa efetiva do ML (comissão + frete líquido) deduzida da margem real:
                 const effectiveFeePerUnit =
-                  hasSales && price > 0 && r.unit_cost != null && realUnitMargin != null
+                  hasLastOrder
+                    ? shippingFee
+                    : hasSales && price > 0 && r.unit_cost != null && realUnitMargin != null
                     ? Math.max(0, price * (1 - taxPct) - r.unit_cost - realUnitMargin)
                     : 0;
 
                 const unitMargin =
                   price > 0 && r.unit_cost != null
-                    ? hasSales
+                    ? hasLastOrder
+                      ? price * (1 - commissionPct - taxPct) - shippingFee - cost
+                      : hasSales
                       ? realUnitMargin
                       : price * (1 - fallbackCommission - taxPct) - cost
                     : null;
                 const unitMarginPct = price > 0 && unitMargin != null ? unitMargin / price : null;
 
                 const breakeven =
-                  1 - taxPct > 0 && r.unit_cost != null
-                    ? hasSales
+                  1 - (hasLastOrder ? commissionPct : fallbackCommission) - taxPct > 0 && r.unit_cost != null
+                    ? hasLastOrder
+                      ? (cost + shippingFee) / (1 - commissionPct - taxPct)
+                      : hasSales && realUnitMargin != null
                       ? (cost + effectiveFeePerUnit) / (1 - taxPct)
                       : cost / (1 - fallbackCommission - taxPct)
                     : null;
@@ -202,11 +215,20 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                       </div>
                     </td>
 
-                    {/* 3. Preço Atual + Margem/unidade + Breakeven */}
+                    {/* 3. Preço Atual + Deduções (Tarifa · Frete) + Margem/unidade + Breakeven */}
                     <td className="r whitespace-nowrap">
                       {r.price != null ? (
                         <>
                           <div className="font-medium">{money(r.price, true)}</div>
+                          {(feeAmount > 0 || shippingFee > 0) && (
+                            <div
+                              className="text-[11px] text-faint"
+                              title={`Tarifa ML (${pct(commissionPct)}): -${money(feeAmount, true)} | Frete vendedor: ${shippingFee > 0 ? `-${money(shippingFee, true)}` : "grátis / comprador"}`}
+                            >
+                              -{money(feeAmount, true)}
+                              {shippingFee > 0 ? ` · -${money(shippingFee, true)}` : ""}
+                            </div>
+                          )}
                           <div className={`text-xs ${tone(unitMarginPct)}`}>
                             {unitMargin != null ? `${money(unitMargin, true)} · ${pct(unitMarginPct)}` : "—"}
                             {r.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}
@@ -284,7 +306,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                       <RecompraSimulador
                         currentCost={r.unit_cost}
                         myPrice={r.price}
-                        commissionPct={hasSales ? 0 : fallbackCommission}
+                        commissionPct={hasLastOrder ? commissionPct : hasSales ? 0 : fallbackCommission}
                         fixedFee={effectiveFeePerUnit}
                         taxPct={taxPct}
                         label="No anúncio:"

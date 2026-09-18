@@ -111,7 +111,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
               <tr>
                 <th className="w-12"></th>
                 <th>SKU / Produto</th>
-                <th className="r">Meu Preço<div className="text-xs font-normal text-faint">margem/un. · eq.</div></th>
+                <th className="r">Meu Preço<div className="text-xs font-normal text-faint">tarifa · FBA · margem · eq.</div></th>
                 <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
                 <th className="r">Margem 30d<div className="text-xs font-normal text-faint">líquida · %</div></th>
                 <th className="r">Tráfego<div className="text-xs font-normal text-faint">sessões · conv.</div></th>
@@ -128,6 +128,8 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                 const pr = pricingBySku.get(r.seller_sku);
                 const img = imageBySku.get(r.seller_sku);
                 const mine = pr?.my_is_buybox === true;
+                const feeAmount = pr?.my_price != null && pr.commission_pct != null ? pr.my_price * pr.commission_pct : 0;
+                const fbaFee = pr?.fixed_fee ?? 0;
                 const bbLabel = !pr?.buybox_exists
                   ? "sem oferta em destaque"
                   : mine
@@ -174,6 +176,15 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                             {money(pr.my_price, true)}
                             {pr.my_shipping ? <span className="text-xs text-faint"> + {money(pr.my_shipping, true)}</span> : null}
                           </div>
+                          {(feeAmount > 0 || fbaFee > 0) && (
+                            <div
+                              className="text-[11px] text-faint"
+                              title={`Comissão Amazon (${pct(pr.commission_pct)}): -${money(feeAmount, true)} | Tarifa FBA/fixa: ${fbaFee > 0 ? `-${money(fbaFee, true)}` : "grátis"}`}
+                            >
+                              -{money(feeAmount, true)}
+                              {fbaFee > 0 ? ` · -${money(fbaFee, true)}` : ""}
+                            </div>
+                          )}
                           <div className={`text-xs ${tone(pr.margin_pct_at_my_price)}`}>
                             {money(pr.margin_at_my_price, true)} · {pct(pr.margin_pct_at_my_price)}
                             {pr.unit_cost == null && <span title="sem custo vinculado"> · s/ custo</span>}
@@ -282,8 +293,8 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                         currentCost={r.avg_unit_cost ?? pr?.unit_cost ?? null}
                         myPrice={pr?.my_price ?? null}
                         buyboxPrice={pr?.buybox_landed ?? pr?.buybox_price ?? null}
-                        commissionPct={pr?.commission_pct ?? 0.13}
-                        fixedFee={pr?.fixed_fee ?? 14}
+                        commissionPct={pr?.commission_pct ?? 0.135}
+                        fixedFee={pr?.fixed_fee ?? 6}
                         taxPct={pr?.tax_pct ?? 0}
                       />
                     </td>
