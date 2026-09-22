@@ -1101,6 +1101,12 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-21** — Taxa fixa do preço Amazon é só o FBA (`0068_amazon_so_taxa_fba.sql`).
+  Embrulho (`GiftwrapChargeback`) e estorno de frete (`ShippingChargeback`) saíram de
+  `v_sku_fee_profile.fixed_fee`: o comprador paga e a Amazon estorna, o líquido é zero.
+  BIC0948-VIT tinha aparecido com R$ 9,90 (6 + 3,90 de embrulho). `CORRETOR-BOOST-G`
+  estava em R$ 13,90 em vez de R$ 5,00.
+
 - **2026-09-17** — Sessão 11 (cont.): **Blindagem contra remessas parciais na Amazon (`0060_amazon_remessas_completas.sql`)**:
   - Investigado caso do guarda-chuva `CHUVA-906AZUL`: no pedido mais recente (702-3323166-5629042, de 2 un. a R$ 159,77 cada = R$ 319,54), a Amazon postou a remessa de apenas 1 das 2 unidades (Principal R$ 159,77 e FBA R$ 6,00), mas cobrou a comissão das duas unidades juntas (R$ 43,13).
   - Isso gerava duas distorções absurdas:
