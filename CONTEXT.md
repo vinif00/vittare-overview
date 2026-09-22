@@ -1101,6 +1101,8 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-09-21** — Produtos: faturamento e lucro do estoque se vender tudo no preço da oferta em destaque (disponível + a caminho, com custo e Buy Box). Sem oferta ou sem custo fica de fora dos dois totais.
+
 - **2026-09-21** — Taxa fixa do preço Amazon é só o FBA (`0068_amazon_so_taxa_fba.sql`).
   Embrulho (`GiftwrapChargeback`) e estorno de frete (`ShippingChargeback`) saíram de
   `v_sku_fee_profile.fixed_fee`: o comprador paga e a Amazon estorna, o líquido é zero.

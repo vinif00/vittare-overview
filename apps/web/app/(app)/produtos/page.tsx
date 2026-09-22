@@ -50,6 +50,29 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
   const totUnits = allRows.reduce((s, r) => s + (r.units30 ?? 0), 0);
   const bbMine = pricing.filter((p) => p.my_is_buybox === true).length;
 
+  // Estoque (disponível + a caminho) vendido no preço da oferta em destaque.
+  // Sem oferta ou sem custo o lucro ficaria chute: esses SKUs ficam de fora dos dois totais.
+  let estoqueFaturamento = 0;
+  let estoqueLucro = 0;
+  let estoqueUn = 0;
+  let estoqueSkus = 0;
+  let estoqueFora = 0;
+  for (const r of allRows) {
+    const qty = r.stock_total ?? 0;
+    if (qty <= 0) continue;
+    const pr = pricingBySku.get(r.seller_sku);
+    const preco = pr?.buybox_exists ? pr.buybox_landed : null;
+    const margem = pr?.margin_at_buybox;
+    if (preco == null || margem == null || r.avg_unit_cost == null) {
+      estoqueFora += 1;
+      continue;
+    }
+    estoqueFaturamento += qty * preco;
+    estoqueLucro += qty * margem;
+    estoqueUn += qty;
+    estoqueSkus += 1;
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
@@ -81,6 +104,21 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
           value={String(allRows.length)}
           hint={missing.length > 0 ? `${missing.length} sem custo vinculado` : "todos com custo vinculado"}
           tone={missing.length > 0 ? "warn" : "pos"}
+        />
+        <Kpi
+          label="Faturamento do estoque"
+          value={money(estoqueFaturamento)}
+          hint={`${n(estoqueUn)} un. em ${estoqueSkus} SKUs no preço da oferta em destaque${estoqueFora > 0 ? ` · ${estoqueFora} de fora` : ""}`}
+        />
+        <Kpi
+          label="Lucro do estoque"
+          value={money(estoqueLucro)}
+          tone={estoqueLucro >= 0 ? "pos" : "neg"}
+          hint={
+            estoqueFaturamento > 0
+              ? `${pct(estoqueLucro / estoqueFaturamento)} da oferta em destaque · disponível + a caminho`
+              : "sem estoque com oferta em destaque e custo"
+          }
         />
       </div>
 
