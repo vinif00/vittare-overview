@@ -15,6 +15,7 @@ import { syncMlVisits } from "./mlVisits.js";
 import { syncMlAds } from "./mlAds.js";
 import { syncBriefing, syncBriefingSemanal } from "./briefing.js";
 import { syncAlerts } from "./alerts.js";
+import { syncVendasOntem } from "./vendasOntem.js";
 import { syncPrune } from "./prune.js";
 import { syncSourcing } from "./sourcing.js";
 import { mlConfigured } from "../lib/env.js";
@@ -37,6 +38,7 @@ export const JOBS = {
   ml_visits: syncMlVisits,
   ml_ads: syncMlAds,
   alerts: syncAlerts,
+  vendas_ontem: syncVendasOntem,
   // Manutenção: poda os payloads brutos para o banco não estourar o limite do plano (0027).
   prune: syncPrune,
   // Varredura do Keepa: gasta o saldo de token que houver e sai. Fora do sync completo — ela se

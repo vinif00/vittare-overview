@@ -38,10 +38,11 @@ if (keepaConfigured()) {
 // Telegram: alertas duros (SQL) e briefing analítico (Claude). Só com o bot configurado.
 if (telegramConfiguredEnv()) {
   cron.schedule("0 7 * * *", () => runJobSafe("briefing"), { timezone: tz });
+  cron.schedule("15 7 * * *", () => runJobSafe("vendas_ontem"), { timezone: tz });
   cron.schedule("30 8 * * *", () => runJobSafe("alerts"), { timezone: tz });
   cron.schedule("30 18 * * *", () => runJobSafe("alerts"), { timezone: tz });
   cron.schedule("0 9 * * 0", () => runJobSafe("briefing_semanal"), { timezone: tz });
-  log.info({ tz }, "cron do Telegram agendado: briefing 07:00 | alertas 08:30 e 18:30 | análise semanal domingo 09:00");
+  log.info({ tz }, "cron do Telegram agendado: briefing 07:00 | vendas ontem 07:15 | alertas 08:30 e 18:30 | análise semanal domingo 09:00");
 }
 
 log.info({ tz }, "cron agendado: orders+finances 2h | inventory 6h | prune 04:45 | listings+fees 05:00 | traffic 06:00 | returns 06:30 | ads 07:00 | pricing :15");

@@ -10,7 +10,7 @@ npm run build                     # db → worker → web
 npm run dev:web                   # Next.js em http://localhost:3000 (precisa apps/web/.env.local)
 npm run dev:worker                # worker com cron + HTTP :8080 (precisa .env na raiz)
 npm run ads:auth                  # OAuth da Amazon Ads API (uma vez) → ADS_REFRESH_TOKEN, ADS_PROFILE_ID
-npm run sync -- <job|all>         # roda um job uma vez: listings | orders | finances | fee_estimates | inventory | traffic | ads
+npm run sync -- <job|all>         # listings | orders | finances | inventory | traffic | ads | vendas_ontem | …
 ```
 
 ## Convenções

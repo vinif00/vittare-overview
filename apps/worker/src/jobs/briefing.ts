@@ -9,6 +9,7 @@
  *     esses precisam ser determinísticos e nunca depender de julgamento do modelo.
  *
  * `briefing` = diário (30 dias de dados). `briefing_semanal` = 90 dias, análise mais funda.
+ * Modelo: Sonnet 4.5 no lugar do Opus 5 (custo do thinking diário).
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { montarPacote } from "../lib/dataPack.js";
@@ -16,6 +17,8 @@ import { enviarTelegram, telegramConfigured } from "../lib/telegram.js";
 import { runJob, saveRaw } from "../lib/syncRun.js";
 import { env } from "../lib/env.js";
 import { log } from "../lib/logger.js";
+
+const MODELO = "claude-sonnet-4-5";
 
 const SISTEMA = `Você é o analista de dados de um vendedor brasileiro que opera duas contas: Amazon BR (FBA) e Mercado Livre.
 Ele lê você pelo Telegram, no celular, entre uma tarefa e outra. Escreve-se em português do Brasil.
@@ -65,7 +68,7 @@ Vale comparar o mesmo produto entre os dois canais.`
     : `Briefing do dia. Foque no que aconteceu ontem e nos últimos 7 dias contra os 7 anteriores.`;
 
   const resposta = await client.messages.create({
-    model: "claude-opus-5",
+    model: MODELO,
     max_tokens: 8000,
     thinking: { type: "adaptive" },
     system: SISTEMA,
