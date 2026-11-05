@@ -14,7 +14,7 @@ import { syncPricing } from "../jobs/pricing.js";
 interface ListingSummary { summaries?: { marketplaceId: string; productType?: string; status?: string[] }[] }
 interface PatchResp { sku: string; status: "ACCEPTED" | "INVALID"; submissionId?: string; issues?: { code: string; message: string; severity: string }[] }
 
-export async function setPrice(sellerSku: string, newPrice: number, opts: { reason?: string; requestedBy?: string } = {}) {
+export async function setPrice(sellerSku: string, newPrice: number, opts: { reason?: string; requestedBy?: string; resync?: boolean } = {}) {
   const e = env();
   const tenantId = e.TENANT_ID;
   if (!(newPrice > 0) || !Number.isFinite(newPrice)) throw new Error("preço inválido");
@@ -54,7 +54,7 @@ export async function setPrice(sellerSku: string, newPrice: number, opts: { reas
       // reflete já no site; a Amazon confirma no próximo job "pricing"
       await db().from("sku_pricing").update({ my_price: price }).eq("tenant_id", tenantId).eq("seller_sku", sellerSku);
       // re-lê as ofertas em ~2 min (sem bloquear a resposta HTTP)
-      setTimeout(() => { syncPricing().catch(() => {}); }, 2 * 60_000).unref();
+      if (opts.resync !== false) setTimeout(() => { syncPricing().catch(() => {}); }, 2 * 60_000).unref();
     }
     return { id, status: res.status, issues: res.issues ?? [] };
   } catch (err) {

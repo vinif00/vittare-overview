@@ -39,8 +39,26 @@ export async function syncPricing() {
     const byAsin = new Map<string, string[]>();
     for (const s of skus ?? []) { const l = byAsin.get(s.asin!) ?? []; l.push(s.seller_sku); byAsin.set(s.asin!, l); }
     const asins = [...byAsin.keys()];
+    for (const part of chunk(asins, 20)) await pricingChunk(part, byAsin, addRows);
+  });
+}
 
-    for (const part of chunk(asins, 20)) {
+/**
+ * Atualiza sku_pricing só destes ASINs, fora do runJob (sem sync_runs nem refresh das matviews).
+ * Usado pelo job `price_cycle`, que precisa ler a Buy Box de 1 ASIN a cada 10 min.
+ */
+export async function refreshPricingAsins(asins: string[]) {
+  const tenantId = env().TENANT_ID;
+  const { data: skus } = await db().from("sku_map").select("seller_sku, asin").eq("tenant_id", tenantId).in("asin", asins);
+  const byAsin = new Map<string, string[]>();
+  for (const s of skus ?? []) { const l = byAsin.get(s.asin!) ?? []; l.push(s.seller_sku); byAsin.set(s.asin!, l); }
+  for (const part of chunk([...byAsin.keys()], 20)) await pricingChunk(part, byAsin, () => {});
+}
+
+async function pricingChunk(part: string[], byAsin: Map<string, string[]>, addRows: (n: number) => void) {
+    const e = env();
+    const tenantId = e.TENANT_ID;
+    {
       // (a) "Preço competitivo" e preço de referência — Pricing 2022-05-01 getCompetitiveSummary
       const refByAsin = new Map<string, { competitive: number | null; was: number | null }>();
       try {
@@ -116,5 +134,4 @@ export async function syncPricing() {
         }
       }
     }
-  });
 }

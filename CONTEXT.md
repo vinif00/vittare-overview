@@ -1100,6 +1100,7 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+- **2026-11-05** — **Experimento de ciclo de preço** (0078, job `price_cycle`, cron a cada 10 min, no-op sem linha ativa). Hipótese do dono: baixar até o preço competitivo devolve a Buy Box e subir depois não a tira. Máquina de estados em `price_cycles` (low → ganhou BB → sobe para `high_price`; high → perdeu → volta ao competitivo; manteve `hold_minutes` → evento `kept`). Travas: `floor_price`, `max_lowers_per_day`, `ends_at`, pausa se o preço for mudado por fora (inclusive pelo botão Igualar) ou a oferta sumir. Log em `price_cycle_events`, resumo por trecho em `v_price_cycle_phases` (minutos, checagens com BB, unidades). Só o kit Bic `BIC0948-VIT` (`B099XBH72R`): alto R$ 284,60, piso R$ 245, 1 h, 5 dias. Leitura de 1 ASIN via `refreshPricingAsins` (extraído do job `pricing`); `setPrice` ganhou `resync:false`. Expectativa registrada antes do teste: a Amazon reavalia a cada mudança e tira a BB de novo ao subir; as vendas caem na janela barata.
 
 - **2026-09-21** — Produtos: faturamento e lucro do estoque se vender tudo no preço da oferta em destaque (disponível + a caminho, com custo e Buy Box). Sem oferta ou sem custo fica de fora dos dois totais.
 
