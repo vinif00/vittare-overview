@@ -99,9 +99,14 @@ async function passo(c: Cycle) {
   if (s.my_price == null) return pausar("Minha oferta não aparece nas ofertas do ASIN (anúncio inativo ou sem estoque?).", s);
 
   // Antes de assentar, só observa (a Amazon leva alguns minutos para aplicar e reavaliar).
-  if (minutesSince(c.last_set_at) < c.settle_minutes) { await evento("check", c.phase, s, { note: "aguardando preço assentar" }); return; }
-  if (c.last_set_price != null && Math.abs(Number(s.my_price) - Number(c.last_set_price)) > 0.01)
-    return pausar(`Preço na Amazon (${brl(s.my_price)}) diferente do último que o robô enviou (${brl(c.last_set_price)}): alterado por fora?`, s);
+  // Folga de 0,5 min: o cron é de 5 em 5 e a checagem seguinte cai a ~4,9 min da mudança.
+  const desdeMudanca = minutesSince(c.last_set_at);
+  if (desdeMudanca < c.settle_minutes - 0.5) { await evento("check", c.phase, s, { note: "aguardando preço assentar" }); return; }
+  // Preço diferente do último enviado: até 20 min é a Amazon ainda aplicando (espera); depois disso, alguém mudou por fora.
+  if (c.last_set_price != null && Math.abs(Number(s.my_price) - Number(c.last_set_price)) > 0.01) {
+    if (desdeMudanca < 20) { await evento("check", c.phase, s, { note: `Amazon ainda não aplicou ${brl(c.last_set_price)}` }); return; }
+    return pausar(`Preço na Amazon (${brl(s.my_price)}) diferente do último que o robô enviou (${brl(c.last_set_price)}) há ${Math.round(desdeMudanca)} min: alterado por fora?`, s);
+  }
 
   const alvoBaixo = s.competitive_price != null ? Number(s.competitive_price)
     : s.foep_status === "VALID_FOEP" && s.foep_price != null ? Number(s.foep_price) : null;
