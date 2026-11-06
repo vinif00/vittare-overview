@@ -24,7 +24,7 @@ cron.schedule("0 5 * * *", () => runJobSafe("listings").then(() => runJobSafe("f
 cron.schedule("0 6 * * *", () => runJobSafe("traffic"), { timezone: tz });
 cron.schedule("0 7 * * *", () => runJobSafe("ads"), { timezone: tz });
 cron.schedule("15 * * * *", () => runJobSafe("pricing"), { timezone: tz });
-cron.schedule("*/5 * * * *", () => runJobSafe("price_cycle"), { timezone: tz });    // no-op sem ciclo ativo (0078)
+cron.schedule("* * * * *", () => runJobSafe("price_cycle"), { timezone: tz });      // a cada 1 min; no-op sem ciclo ativo (0078)
 cron.schedule("30 6 * * *", () => runJobSafe("returns"), { timezone: tz });
 // Manutenção: poda diária dos payloads brutos (0027). Fora do horário dos syncs pesados.
 cron.schedule("45 4 * * *", () => runJobSafe("prune"), { timezone: tz });

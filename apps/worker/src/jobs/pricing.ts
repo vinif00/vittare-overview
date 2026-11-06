@@ -45,23 +45,25 @@ export async function syncPricing() {
 
 /**
  * Atualiza sku_pricing só destes ASINs, fora do runJob (sem sync_runs nem refresh das matviews).
- * Usado pelo job `price_cycle`, que precisa ler a Buy Box de 1 ASIN a cada 10 min.
+ * Usado pelo job `price_cycle`, que lê a Buy Box de 1 ASIN a cada minuto.
+ * `leve`: só getItemOffers (Buy Box e meu preço) e NÃO toca em competitive/was/foep no upsert —
+ * competitiveSummary e FOEP têm limite de 1 chamada a cada 30 s.
  */
-export async function refreshPricingAsins(asins: string[]) {
+export async function refreshPricingAsins(asins: string[], opts: { leve?: boolean } = {}) {
   const tenantId = env().TENANT_ID;
   const { data: skus } = await db().from("sku_map").select("seller_sku, asin").eq("tenant_id", tenantId).in("asin", asins);
   const byAsin = new Map<string, string[]>();
   for (const s of skus ?? []) { const l = byAsin.get(s.asin!) ?? []; l.push(s.seller_sku); byAsin.set(s.asin!, l); }
-  for (const part of chunk([...byAsin.keys()], 20)) await pricingChunk(part, byAsin, () => {});
+  for (const part of chunk([...byAsin.keys()], 20)) await pricingChunk(part, byAsin, () => {}, !!opts.leve);
 }
 
-async function pricingChunk(part: string[], byAsin: Map<string, string[]>, addRows: (n: number) => void) {
+async function pricingChunk(part: string[], byAsin: Map<string, string[]>, addRows: (n: number) => void, leve = false) {
     const e = env();
     const tenantId = e.TENANT_ID;
     {
       // (a) "Preço competitivo" e preço de referência — Pricing 2022-05-01 getCompetitiveSummary
       const refByAsin = new Map<string, { competitive: number | null; was: number | null }>();
-      try {
+      if (!leve) try {
         const cs = await spRequest<CompSummaryResp>({
           op: "getCompetitiveSummary", method: "POST", path: "/batches/products/pricing/2022-05-01/items/competitiveSummary",
           body: { requests: part.map((asin) => ({ asin, marketplaceId: marketplaceId(), includedData: ["referencePrices"], method: "GET", uri: "/products/pricing/2022-05-01/items/competitiveSummary" })) },
@@ -75,7 +77,7 @@ async function pricingChunk(part: string[], byAsin: Map<string, string[]>, addRo
 
       // (b) Preço estimado para virar oferta em destaque — por SKU (um por ASIN basta)
       const foepBySku = new Map<string, { price: number | null; status: string }>();
-      try {
+      if (!leve) try {
         const skusForFoep = part.map((asin) => byAsin.get(asin)![0]);
         const fo = await spRequest<FoepResp>({
           op: "getFeaturedOfferExpectedPriceBatch", method: "POST", path: "/batches/products/pricing/2022-05-01/offer/featuredOfferExpectedPrice",
@@ -121,10 +123,12 @@ async function pricingChunk(part: string[], byAsin: Map<string, string[]>, addRo
             buybox_seller_id: bb?.SellerId ?? null,
             buybox_is_fba: bb?.IsFulfilledByAmazon ?? null,
             offers_count: offersCount, lowest_landed: lowest,
-            competitive_price: refByAsin.get(asin)?.competitive ?? null,
-            was_price: refByAsin.get(asin)?.was ?? null,
-            foep_price: (foepBySku.get(sku) ?? foepBySku.get(byAsin.get(asin)![0]))?.price ?? null,
-            foep_status: (foepBySku.get(sku) ?? foepBySku.get(byAsin.get(asin)![0]))?.status ?? null,
+            ...(leve ? {} : {
+              competitive_price: refByAsin.get(asin)?.competitive ?? null,
+              was_price: refByAsin.get(asin)?.was ?? null,
+              foep_price: (foepBySku.get(sku) ?? foepBySku.get(byAsin.get(asin)![0]))?.price ?? null,
+              foep_status: (foepBySku.get(sku) ?? foepBySku.get(byAsin.get(asin)![0]))?.status ?? null,
+            }),
             fetched_at: new Date().toISOString(),
             raw: { buybox: bb, mine, summary: p.Summary },
           };

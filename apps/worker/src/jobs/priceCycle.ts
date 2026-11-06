@@ -1,5 +1,8 @@
 /**
- * Experimento de ciclo de preço (migration 0078) — roda a cada 5 min.
+ * Experimento de ciclo de preço (migration 0078) — roda a cada 1 min.
+ *
+ * Objetivo (dono, 06/11): vender nas janelas de ~10 min em que a Amazon ainda não reavaliou o preço alto.
+ * Checar de minuto em minuto encurta o tempo perdido (alto sem Buy Box / baixo com Buy Box).
  *
  * Hipótese do dono: baixar até o "preço competitivo" faz a Amazon devolver a Buy Box, e ao subir
  * de novo ela não tira. O robô testa isso e registra cada passo em price_cycle_events:
@@ -10,7 +13,8 @@
  *
  * Travas: nunca abaixo de floor_price; no máx. max_lowers_per_day baixas por dia (SP); pausa se o
  * anúncio sumir, se o preço for alterado por fora, ou se o competitivo cair abaixo do piso.
- * Leitura de Buy Box: refreshPricingAsins (getItemOffers + competitiveSummary de 1 ASIN).
+ * Leitura de Buy Box: refreshPricingAsins leve (só getItemOffers) a cada minuto; completa (com
+ * competitiveSummary/FOEP, limite 1 a cada 30 s) nos minutos múltiplos de 10.
  */
 import { db } from "../lib/supabase.js";
 import { env } from "../lib/env.js";
@@ -91,7 +95,7 @@ async function passo(c: Cycle) {
     return;
   }
 
-  await refreshPricingAsins([c.asin]);
+  await refreshPricingAsins([c.asin], { leve: new Date().getMinutes() % 10 !== 0 });
   const { data: s } = await db().from("sku_pricing")
     .select("my_price, my_is_buybox, buybox_exists, buybox_seller_id, competitive_price, foep_price, foep_status, fetched_at")
     .eq("tenant_id", tenantId).eq("seller_sku", sku).maybeSingle<Snap>();
@@ -134,7 +138,6 @@ async function passo(c: Cycle) {
     case "low":
       if (temBuyBox) {
         await mudarPreco(high, "high", "raise", s, `Buy Box voltou após ${Math.round(minutesSince(c.phase_started_at))} min no competitivo`);
-        await enviarTelegram(`🔼 Ciclo de preço — <code>${esc(sku)}</code> ganhou a Buy Box em ${brl(s.my_price)}; subindo para ${brl(high)}.`, { silencioso: true });
       } else if (alvoBaixo != null && alvoBaixo >= floor && alvoBaixo < high && Math.abs(alvoBaixo - Number(s.my_price)) > 0.01) {
         await baixar("relower");   // o competitivo mudou enquanto esperava
       } else {
@@ -153,7 +156,6 @@ async function passo(c: Cycle) {
         return;
       }
       await evento("lost", "high", s, { note: `perdeu a Buy Box após ~${min} min em ${brl(high)}` + (s.buybox_exists ? ` (foi para ${s.buybox_seller_id})` : " (sem oferta em destaque)") });
-      await enviarTelegram(`🔽 <code>${esc(sku)}</code> perdeu a Buy Box após ~${min} min em ${brl(high)}; voltando para ${brl(alvoBaixo)}.`, { silencioso: true });
       await baixar("lower");
       return;
     }
