@@ -1,5 +1,5 @@
 /**
- * Experimento de ciclo de preço (migration 0078) — roda a cada 10 min.
+ * Experimento de ciclo de preço (migration 0078) — roda a cada 5 min.
  *
  * Hipótese do dono: baixar até o "preço competitivo" faz a Amazon devolver a Buy Box, e ao subir
  * de novo ela não tira. O robô testa isso e registra cada passo em price_cycle_events:

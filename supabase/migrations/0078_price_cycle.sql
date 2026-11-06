@@ -1,7 +1,7 @@
 -- ============================================================
 -- 0078_price_cycle.sql — Experimento "baixa até o preço competitivo, ganha a Buy Box, sobe de novo"
 --
--- Job `price_cycle` (worker, a cada 10 min). Para cada linha ATIVA de price_cycles:
+-- Job `price_cycle` (worker, a cada 5 min). Para cada linha ATIVA de price_cycles:
 --   fase low  : preço = preço competitivo da Amazon. Ganhou a Buy Box → sobe para high_price (fase high).
 --   fase high : perdeu a Buy Box → registra quanto tempo durou e volta ao competitivo (fase low).
 --               Manteve por hold_minutes → registra "manteve" (o que o experimento quer provar) e fica.
