@@ -29,13 +29,11 @@ porque existe a intenção de vender o produto no futuro.
 Plano completo e justificativas: `docs/PLANO_DASHBOARD_AMAZON.md`.
 
 Planos de frentes novas: `docs/PLANO_MERCADO_LIVRE.md` (feito, em produção) e
-**`docs/PLANO_SOURCING.md`** (13/09/2026, **não iniciado**) — buscador de produtos + prospecção
-automática de fornecedores: Keepa (Amazon) e JoomPulse (ML/Shopee) para descobrir produto, marca e
-concorrência; web search para achar o fornecedor; WhatsApp Cloud API / e-mail para abordar; leitura
-de catálogo PDF/Excel; margem pelas views que já existem; sugestão no Telegram. O plano traz a
-validação já feita contra o JoomPulse (consultas reais), o desenho em 7 estágios, o schema `src_*`,
-as regras de segurança do WhatsApp (o número é o ativo em risco) e o limite duro de que **a IA não
-negocia**. Leia antes de escrever qualquer linha dessa frente.
+**`docs/PLANO_SOURCING.md`** (18/09/2026, **estruturado**) — **só Amazon**. Três filas por
+`marca_chave` (`sku_map` / `src_candidates` / `src_suppliers`): **1 reposição**, **2 gama** da
+marca que já vende, **3 marca nova**. WhatsApp só via **Zernio**; 2º tempo = catálogo (gama /
+marca nova) ou lista curta de SKU (reposição); teto diário. **IA não negocia**. ML fora. Fases
+1–2 (Keepa, contato) já andaram; Fase 3 ainda não. Leia o plano antes de escrever essa frente.
 
 ## Decisões de arquitetura (não reabrir sem motivo forte)
 
@@ -960,7 +958,32 @@ Ajustes feitos na sessão 2 por causa disso:
    (candidato forte); na Amazon, `ADIP-SUPER-FBA` → `7908598900661` (confirmar). O kit `DOHLER-*`
    depende da decisão sobre kit de 2 produtos e ficou de fora por escolha do dono.
 
-### Sourcing — onde retomar (17/09)
+### Sourcing — onde retomar (21/09)
+
+0. **WhatsApp/Zernio NÃO sobe em produção.** Código está no disco (worker + migrations 0061–0067
+   no projeto overview), testes só na máquina local (worker :8080 + túnel Cloudflare +
+   allowlist). **Railway: sem `ZERNIO_*`, sem webhook Zernio, kill switch
+   `zernio_outreach_enabled` continua off, allowlist nunca `*`.** O job `src_outreach` no
+   worker de prod, se o código um dia for, ainda some sem as env. Não ligar o bot de zap
+   até o dono pedir. Telegram de **alerta/briefing** em prod também continua sem bot
+   (`TELEGRAM_*` só no worker local).
+
+1. **Fase 3 no código local (18–21/09):** filas SQL + `src_threads`/`src_messages`/`src_buys`/
+   `src_catalog_items`. Job `src_outreach` (templates; conhecido = thread ou conversa Zernio).
+   Webhook `POST /zernio/webhook`. 3d: cotação em texto/PDF → custo (número da resposta = preço
+   se a pergunta foi cotação, não MOQ) → `src_oportunidade_fornecedor` → Telegram com fonte
+   (SKU próprio vs Keepa), parcelas da margem, avaliações/monthSold Keepa, vendas 30d se já
+   vendemos. App WPP Business → `humano_no_comando`; desliga com mensagem **`ia volta`**.
+   Sem tela no amz-dash. Allowlist de teste: os dois celulares combinados. Catch-up de inbox
+   **não** roda no boot (spamava zap). `v_src_opportunity` via PostgREST estoura timeout —
+   usar a função `src_oportunidade_fornecedor`.
+
+2. **Ainda falta (quando for ligar, não agora):** `ZERNIO_*` só no Railway se o dono pedir;
+   URL pública estável do webhook (não túnel trycloudflare); limpar allowlist de teste;
+   restaurar WhatsApp real da Buba/Copespuma; worker de prod **sem** `npm run dev:worker`
+   local em paralelo (alerta 18:30 saiu daqui).
+
+### Sourcing — varredura Keepa (17/09, ainda vale)
 1. **Nada pendente de migration** — 0034 a 0055 aplicadas. `KEEPA_API_KEY` está no Railway e o cron
    do `sourcing` roda a cada 15 min, sem erro nas últimas 24 rodadas.
 2. **A varredura anda sozinha.** Nada a rodar à mão. Para acompanhar: `sync_runs where job =
@@ -980,7 +1003,8 @@ Ajustes feitos na sessão 2 por causa disso:
 6. **Marcas que precisam de outro caminho, não de navegador:** Balmak e Pessini (empresas reais, o
    domínio óbvio não resolve — vale busca web), e as sem rastro nenhum (Broonell, Lar Conforto,
    Panda Plus, Zatla...), cujo único fio é o prefixo GS1 na base da GS1 Brasil.
-7. **Fase 3 ainda não começou.** Ninguém foi abordado. Os 192 canais estão gravados com
+7. **Fornecedores reais ainda não foram abordados em produção.** Código do zap existe só
+   local. Os 192 canais estão gravados com
    `contato_preferencial` e, quando é formulário, com os campos lidos em `formulario_campos` — foi
    escrito para o bot preencher sem redescobrir a página. Antes de disparar, reler os `notes`: há
    marcas que **recusam marketplace por escrito** (I Wanna Sleep) ou exigem **loja física**
@@ -1100,7 +1124,243 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-12-09** — Ciclo da Kelogel só no worker (0083, `kelogel_dips`), sem tela. A cada minuto: se a oferta em destaque tem margem positiva e está mais barata, desce até ela, fica 2 h e volta ao piso (sugerido × 0,90). Espera 1 h no piso antes de repetir. Pisos: areolar 114,21, placa 3×70 121,91, tape 94,41. A T mama fica de fora (0084, `enabled = false`), mesmo com a oferta em destaque muito abaixo. Anúncio inativo não entra. Areolar está em 91,44, abaixo do piso: a primeira passada sobe para 114,21.
+
+- **2026-12-08** — **0082**: `entrada_entrega_futura` (CFOP 6117, `considerar_estoque`) entra em `v_purchase_items`. A 6922 continua de fora. O brinde da 0016 cola nessa compra. OR60-3 VIT saiu de custo R$ 0 / margem 72,6% para lote de 11 un. a R$ 81,09 (10 × R$ 89,20 + 1 brinde) e margem ~26%. A mesma NF 195805 corrige OR1026, OR1028, OR1454, RV04 e as tipoias. O andador SC300 ganha os lotes de 48 e 100 que estavam marcados como estoque e a view ignorava. Caches de custo e margem atualizados.
+
+- **2026-12-04** — Hellen Atacado Yamase (Amazon `+5518997185265`): template `apresentacao_fornecedor_novo`, conv `6b13253547a864798cb749fb`. Número do bot (`+5518997840045`) fica como recepção.
+
+- **2026-12-04** — Sites da leva: Couro50/Mariart = e-commerce B2C (Tray), revenda exige loja física+CNPJ, carteira RFID 620 a R$ 94,90 no site = Amazon. Yamase = distribuidora D M Yamamoto (Araçatuba), site é varejo Vonixx/Zacs; Keepa marcou kits Vonixx como marca Yamase; atacado só com Hellen. Speedo/Casa Dona não mandaram catálogo.
+
+- **2026-12-04** — 2º tempo do zap (gama / marca nova): pede o **catálogo completo**, não despeja EAN. Rank &lt; 15k continua só como corte de *quem* entra na fila. Reposição segue com lista curta de SKU.
+
+- **2026-12-04** — Template `apresentacao_fornecedor_novo` enviado no WhatsApp (Zernio) para 24 números frios da lista rank&lt;15k (Yamase, Penalty, Mood/Basic Pet, Cozzilar, Pretorian, Mariart, Speedo, MADOG, NOVADIGITAL, Braziline, Casa Dona, F.V Enxovais, Traxart, Wolff, Essencial Estofados, EOS, BullPad, Naja, Adcos, Petyc, Marluvas, EBF, Mimo Style, Artely). Fora da fila (sem lista EAN): Apolodog, Brastoy, Sol & Lua, Torcida Baby. Teto diário do job voltou a 2.
+
+- **2026-12-04** — Ranking de `src_suppliers` por produtos Keepa `sales_rank_90d` &lt; 15.000, sem categoria de suplemento. Telefone = WhatsApp senão comercial; 0800 e números fake (Barganha Mix, Sestini) à parte. Multimóveis/Madesa/Pro Tork mapeados sem fone.
+
+- **2026-12-01** — MyBaby novembro: exclusivo Vittare 41 un (areia 20, rosa 15, branca 4, azul 2) vs anúncio geral 55 un (branca Copespuma 30, rosa 15, azul 10). Já em trânsito FBA: 16 areia/azul/branca no SKU exclusivo. Rosa exclusivo sem inbound. Recomendação do lote novo (16/16/16/8): azul e branca no anúncio geral; rosa e areia no exclusivo.
+
+- **2026-11-23** — Queda de vendas 18–22/11 vs 4–17/11 (~27 → ~17 un/dia, −37%). Não é ads (gasto estável, TACOS sobe porque a receita cai). Causa: ruptura FBA dos giradores (B20, D30, Higifral, Cóccix, tape Kelogel com 1 un) + perda de Buy Box no SHIAFOOT (BB 1–7% em 14–20/11 com 64 un livres; recuperou ~48% em 21/11) e D100 (15 un, BB ~2% em 17–18/11). Tráfego do catálogo caiu no fim de semana (21/11: 743 sessões vs ~1.300). 71 de 128 SKUs FBA em 0.
+
+- **2026-11-17** — Fila BR sem ficha com rank 90d &lt; 20.000 **ou** ≥ 30 avaliações: **1.597 marcas**, todas com linha em `src_suppliers`. Lotes em `docs/sourcing/_lote_r20/` (40 arquivos). Desta noite: ~858 `contato_ok`, 550 `sem_contato`, 190 `descartado`. Dois aliases Keepa: `Lazer e Voc&ecirc;` → Lazer e Você; `PÁSSADOS DO VALE` → PÁSSAROS DO VALE. Nada enviado.
+
+- **2026-11-17** — Censo sourcing: o bot de detalhe parou porque a fila `v_src_asins_pendentes` está em **0**, não porque quebrou. `src_candidates` 120.176 (tudo com título; último `synced_at` 14/11, 670 no dia — os dias anteriores ~2 mil). `src_asin_ignorado` 1.452.963 (919k sem EAN, 421k EUA/Canadá, 79k outro país, 18k China, 10k Alemanha, 4k ISBN, 1.816 falha Keepa). Processados únicos ~1,57 mi. Varredura Keepa: 434 buscas, última com ASINs novos em **13/10**; o job `sourcing` ainda roda a cada 15 min em ~13 s e grava 0 — plano da `src_sweep` esgotado. 10 categorias reais truncaram no teto de 10 mil (cortina, jogo de cama, capa de celular, etc.). Banco **485 MB** (teto free 500); `src_max_candidatos` 330 mil não está prendendo (120 mil + 0). Marcas `marca_chave` 10.372; 4.781 com ficha em `src_suppliers` (2.118 `contato_ok` / 2.276 `sem_contato` / 394 `descartado`). Das 1.763 com `monthly_sold`, 22 ainda sem ficha (quase todas 1 produto). Produtos com venda medida: 6.374. Fase 3: 108 threads / 3 `src_buys`.
+
+- **2026-11-10** — 503 marcas com `monthly_sold` e sem ficha, gravadas em `src_suppliers`. Nada enviado. Conferido: 0 nessa fila sem ficha. Canais: 95 WhatsApp (65 também com e-mail), 56 só e-mail, 29 só formulário, 261 `sem_contato`, 62 `descartado`. Distribuidores que se repetem: BIM (Dior, JPG, Paco Rabanne, Armani, Hawaiian Tropic), Hayamax (JBL, Casio), Official, Kase, World Comexx, Ingram, Softronic, EXI, Granado. Detalhe por marca está na tabela, não neste arquivo.
+
+- **2026-11-10** — Kelogel / Medforma: piso = sugerido × 0,90. `my_price` é o anúncio, sem o 5% do Pix. Amazon ACCEPTED: areolar 87,72 → 114,21 (83 un), fita 50×3 103,98 → 111,51 (1 un), tape 4×1,5 m 79,10 → 94,41 (0 livre, 17 reservadas). Já no piso: 35×3 (13), T mama (83), placa 3×70 (103). Fita 20×3 inativa. No Pix o cliente ainda paga 5% a menos. Keepa `stock=1` (84 tokens nos 6 ASINs): estoque mais barato que o nosso, leitura de 7 dias, areolar ~122 un / 50 mês, T mama ~128 / 50, placa ~473 / 200, tape ~318 / 400. Número velho de mil unidades não conta.
+- **2026-11-05** — **Banco 550 → 399 MB.** (1) 0079: `src_asin_ignorado` sem `tenant_id`, PK só `external_id`, `motivo` smallint (`src_motivo_txt()`, view `v_src_asin_ignorado`) — 143 → 79 MB com as mesmas 1.087.567 linhas. (2) **Causa do crescimento:** o trigger `src_candidates_pula_ean_gringo` estava na versão 0073/0074 (`not in ('brasil','sem_ean')`) — alguém reaplicou a 0074 depois da 0077 e sem_ean sem venda voltou a entrar (136.898 desde 26/10, ~50 mil/semana). 0080 restaura a regra da 0077. **Não reaplicar 0073/0074/0076/0077.** (3) Os 136.898 acrescentados a `backups/src_candidates_sem_ean.sqlite` (673.745 → 810.643; cópia anterior em `.antes-2026-11-05.sqlite`) por `docs/sourcing/arquiva-sem-ean-acrescenta.mjs` — o `arquiva-sem-ean.mjs` antigo APAGA e recria o arquivo, não usar para acrescentar. ASINs para `src_asin_ignorado`, apagados de `src_candidates`, `vacuum full` nas duas. Fica: `src_candidates` 63 MB / 103.605, `src_asin_ignorado` 89 MB / 1.224.465. Pendentes do bot: 245.069.
 - **2026-11-05** — **Experimento de ciclo de preço** (0078, job `price_cycle`, cron a cada 10 min, no-op sem linha ativa). Hipótese do dono: baixar até o preço competitivo devolve a Buy Box e subir depois não a tira. Máquina de estados em `price_cycles` (low → ganhou BB → sobe para `high_price`; high → perdeu → volta ao competitivo; manteve `hold_minutes` → evento `kept`). Travas: `floor_price`, `max_lowers_per_day`, `ends_at`, pausa se o preço for mudado por fora (inclusive pelo botão Igualar) ou a oferta sumir. Log em `price_cycle_events`, resumo por trecho em `v_price_cycle_phases` (minutos, checagens com BB, unidades). Só o kit Bic `BIC0948-VIT` (`B099XBH72R`): alto R$ 284,60, piso R$ 245, 1 h, 5 dias. Leitura de 1 ASIN via `refreshPricingAsins` (extraído do job `pricing`); `setPrice` ganhou `resync:false`. Expectativa registrada antes do teste: a Amazon reavalia a cada mudança e tira a BB de novo ao subir; as vendas caem na janela barata.
+
+- **2026-10-29** — Preço competitivo (SP-API `getCompetitiveSummary`, por ASIN, não precisa ter anúncio). `CompetitivePrice` é o preço para ficar competitivo; `WasPrice` é o preço riscado da página, não uma oferta. `sales7d` do ads soma venda de outro SKU depois do clique. Frete FBA zerado na ficha: assumir R$ 6 na margem unitária. Dos anúncios com preço acima do competitivo às ~17h: no prejuízo se igualar, com estoque, Relieve `JOELH-RELIEVE-HL` 75 un (71,30 → 39,48, −R$ 18), Silencioso casal 25 un (100 → 78,90, −R$ 17), Boost M 19 un (66,50 → 44,90, −R$ 11), Robust 12 un (396,24 → 323,88, −R$ 14 com frete R$ 6), ducha Moment Black 30 un (148 → 129,90, −R$ 3,70). Ainda positivos no competitivo e com estoque: shiatsu 138 un (R$ 20), kit Bic 123 un (R$ 14), sombrinha 506 22 un (R$ 15), almofada 2 em 1 13 un (R$ 44). Cóccix grande e antirrefluxo estão a caminho (20 e 18), estoque 0, margem positiva. Aparelho de pulso PA Med está sem custo. A Relieve que vende é `B09MDF7B7T`; `B09MDF38L5` é a Relive Especial e não tem CompetitivePrice.
+
+- **2026-10-29** — Pedido Hidrolight montado para WhatsApp, não enviado por aqui. Planilha `margem_hidrolight_formulas_v3.xlsx` (Downloads). Usar `margem_liquida_%` (já tem taxa, imposto e R$ 6); `margem_pct` é antes disso e quase tudo passa de 10%. 10+1 = paga 10, chega 11, só ortopedia, pedido mínimo R$ 5.000; o custo da planilha já é o unitário com o brinde. Texto: OR1001 tipoia azul G 40 (B07CW31BVN, rank 5.969, 10,4%), OR1001 M 20 (B07LFNB2TW, 5.500, 18,9%), OR60 articulada 10 (B07CW1D5FC, 8.990, 12,6%, título sem tamanho), RV04 Recovery M 10 (B08G7XZQ3F, 9.954, 14,5%), OR1026 Comfort Air direita M 10 (B07CVZYZFT, 10.661, 17,6%), OR1028 Comfort Air longa esquerda M 10 (B07CX8QQ97, 15.710, 20,3%), OR1454 Support estreito P 10 (B09L59TF34, 21.133, 14,2%), OR1454 Support estreito M 10 (B09L58LCS5, 14.645, 17,0%). Total R$ 6.675,90, 120 pagas, 132 que chegam. OR1060 ficou de fora. O P do Support está sem oferta; a Amazon abre o largo M `B09L59SJ1D`. Recovery P `B08G816LYZ` e G `B08G82FYCY` no competitivo de R$ 115 ficam em 0,7%. Reposição de 2 meses só pedia tipoia G e M; Relieve não repor (75 paradas, competitivo abaixo do custo).
+
+- **2026-10-27** — Ads × margem dos 57 SKUs com estoque FBA, 11–24/10. Sete fecharam no negativo: Giro Fácil, kit Bic, Eternity, MyBaby azul, bengala dobrável, tipoia G e esfigmo infantil. Canvas `ads-vs-margem`. Depois: a MyBaby azul nova `B0HKYXMXN2` nunca vendeu; os R$ 284 atribuídos ao ads são a My Baby branca Copespuma. O −R$ 12 do kit Bic é uma devolução `CUSTOMER_DAMAGED` do pedido `702-7312314-7869068` (17/10, volta 22/10), não o anúncio em si.
+
+- **2026-10-27** — Mais 1.046 marcas ainda não procuradas, agora por produtos com sales rank 90d < 20.000 (a fila abaixo de 5.000 tinha acabado). Gravadas em `src_suppliers`: 368 `contato_ok`, 487 `sem_contato`, 191 `descartado`. Nada enviado.
+
+- **2026-10-26** — Prospecção de 587 marcas ainda não procuradas, ordenadas por produtos com sales rank 90d < 5.000. Gravadas em `src_suppliers`: 214 `contato_ok`, 240 `sem_contato`, 133 `descartado` (loja ou nome genérico). Nada enviado.
+
+- **2026-10-26** — Arquivados no PC 250.018 `src_candidates` sem EAN e sem venda (`backups/src_candidates_sem_ean.sqlite`, 673.745 linhas no total). ASIN gravado em `src_asin_ignorado`. Ficaram 84.438 no Supabase (82.242 EAN Brasil + quem tem venda mensal). `VACUUM FULL` levou `src_candidates` de 233 MB para 51 MB. Freio de 330 mil liberado.
+
+- **2026-10-24** — Zagonel igualada ao menor preço do anúncio, Amazon ACCEPTED, frete assumido R$ 6: Robust `AQUECEDOR ROBUST` 399 → 396,24 (margem 10,6%), resistência Moment `RESITENCIA6800W-220V` 37 → 33,23 (8,0%), Prática Touch `TORN-PRATICA TOUCH 127V BRCO` 329 → 299,90 (12,9%). Luna 4T e ducha Moment Black ficaram de fora: no menor preço a margem é negativa.
+
+- **2026-10-22** — Preço subiu até o menor do anúncio, Amazon ACCEPTED: shiatsu `SHIAFOOT-VIT` 139 → 144,73 (próximo FBA 144,74), Giro Fácil `202177-GIRO-VIT` 177,80 → 186,90 (próximo FBM 187), trena Cescorf `TRENA CESCORFI 197` 75 → 79,80 (próximo FBM 79,90), bengala `BENG-DOBR-TAKE` 55 → 58,90 (único vendedor). Tipoia G ficou em 64,90, empatada com um FBM.
+
+- **2026-10-08** — Inbox só leitura. Zoetis apontou a Social Pet, tel. (19) 3886-1427, protocolo 81286. Brinox mandou o contato da consultora Monique, WhatsApp (54) 4009-7410. Sultan mandou mais dois catálogos no WhatsApp logo depois do “vou olhar”. Sem resposta nova de Porto Brasil, Pro Tork, Newton, Paramount, Braskit, Elba e DM Toys.
+
+- **2026-10-07** — Margem DM Toys no formato da Relaxshop: canvas `dmtoys-tabela-keepa`. Tabela 02/10, 1.001 linhas, 48 ASINs. 6 fecham 20% sem monthly sold. Os 3 que vendem: barraca 6%, patinete 6%, caixa registradora −2%.
+
+- **2026-10-07** — Respostas enviadas. E-mail: Zoetis (cadastro, sem CRMV, cães e gatos), Porto Brasil/Priscila (cadastro, sem loja física nem rede social), Pro Tork/Renata (não devolve a ficha em Excel), Sunny/Newton (pede tabela). WhatsApp: Brinox (só Amazon), DM Toys, Sultan e Elba (vou avaliar). Template `apresentacao_fornecedor_novo` para Newton Takaki 5511999655284, conversa `6ac6a8e0ce884ad6c471df4f`.
+
+- **2026-10-07** — Arquivo local `backups/src_candidates_sem_ean.sqlite` (423.727 linhas, 231 MB, fora do git). Apagados do Supabase os **423.130** sem EAN e sem `monthly_sold`. Ficaram 49.003 candidatos (BR + quem tem venda). Os ASINs apagados estão em `src_asin_ignorado` para não voltarem à fila do bot (0076/0077). Banco **269 MB**. Varredura Keepa estava parada no meio de Papelaria pelo freio de 330 mil linhas; esse freio agora está folgado.
+
+- **2026-10-07** — Varredura Keepa parada desde 03/10 no meio de **Papelaria e Escritório**. Fechadas: Saúde (sem medicamentos e vitaminas), Bebês, Pet Shop, Brinquedos, Cozinha, Casa, Automotivo, Esporte. Faltam o resto de Papelaria, Beleza, Ferramentas, e os ramos parciais de Moda, Eletrônicos e Computadores. Na hora, 472 mil `src_candidates` contra teto de 330 mil.
+
+- **2026-10-05** — Margem Usual em `docs/sourcing/usual_margem_keepa.xlsx`.
+  Catálogo 2026 de brinquedos e catálogo Usual Play, em Downloads. Custo =
+  preço do catálogo × 1,065. Dezenove dos 45 produtos Keepa fecharam margem.
+  A linha Mega (códigos 21000) não tem anúncio no Keepa. Utilidades não está
+  nesses PDFs.
+
+- **2026-10-05** — Margem Pimpolho em `docs/sourcing/pimpolho_margem_keepa.xlsx`.
+  Quatro PDFs Sul e Sudeste em Downloads. Custo = preço do catálogo × 0,85.
+  Sete dos 17 produtos Keepa fecharam margem (12,4% a 17,3%). Os outros dez
+  não têm o mesmo código no catálogo, ou o Keepa está sem comissão e FBA.
+
+- **2026-10-05** — Margem Crippa em `docs/sourcing/crippa_margem_keepa.xlsx`.
+  Quatro dos 11 produtos Keepa da marca Crippa (utilidades) têm par no
+  catálogo logado. Custo é o preço do portal mais IPI 6,5%. Usare logada
+  sem permissão de preço. Soprano ainda inativa.
+
+- **2026-10-05** — Cadastro da Crippa concluído em crippa.meuspedidos.com.br
+  com vittarehomeandcare@gmail.com. O login entrou e o catálogo mostra preço.
+
+- **2026-10-05** — Cadastro de revenda enviado na Soprano
+  (revenda.soprano.com.br), e-mail vittarehomeandcare@gmail.com, segmento
+  Toda Loja. Aguardando aprovação. Crippa e Usare ficaram preenchidos e
+  pararam no reCAPTCHA.
+
+- **2026-10-05** — Margem dos que responderam o e-mail não fechou: o PDF de
+  preços da Stolf está no Gmail e a leitura da caixa não baixa o anexo. O
+  catálogo público da Stolf não tem preço. Elba, Crippa, Usare e Soprano
+  escondem o preço atrás de cadastro ou anti-bot.
+
+- **2026-10-02** — E-mail de apresentação enviado a 250 marcas (Dog Trip Brasil
+  até Quick Clean), mais a Mimo Style mais cedo. Remetente
+  `compras@vittarehomeandcare.com.br`, resposta no Gmail. Plano grátis do
+  Brevo: cerca de 49 envios ainda hoje. Poliplac estava salvo com espaço
+  no endereço e saiu para `sac@poliplac.com.br`.
+
+- **2026-10-02** — Lista de contato por e-mail em
+  `docs/sourcing/contato_por_email.xlsx`. 515 marcas com e-mail real,
+  ordenadas por produtos de EAN Brasil, com a média do sales rank de 90 dias.
+  60 endereços de formulário vazio ficaram na aba E-mail inválido.
+  E-mail de apresentação enviado à Mimo Style (`vendas@mimostyle.com.br`), entregue.
+
+- **2026-10-02** — Brevo no plano grátis (300/dia). Domínio
+  `vittarehomeandcare.com.br` autenticado. Remetente criado:
+  `compras@vittarehomeandcare.com.br`. A chave está no `.env` local.
+  O disparo de e-mail ainda não existe no worker.
+
+- **2026-10-02** — Contato gravado de Persianet (+5541999555057, vendas@) e
+  Braziline atacado (+5524998258353). Das marcas com mais de 5 produtos de
+  EAN Brasil, 330 já têm WhatsApp e ainda não receberam mensagem. Disparo
+  de e-mail em massa não existe: o job de outreach só manda WhatsApp.
+
+- **2026-10-02** — Lista de marcas Keepa com sales rank 90d < 5.000 em
+  `C:\Users\ADM\Downloads\marcas_keepa_rank5000.xlsx`. 1.333 marcas, 439 com
+  contato (WhatsApp, e-mail ou formulário), 27 já receberam mensagem.
+
+- **2026-10-02** — Margem Buba (rank 90d < 5.000) em `C:\Users\ADM\Downloads\buba_margem.csv`.
+  Custo = preço com imposto do catálogo Trovata. 783 casaram pelo EAN, 2 pelo nome,
+  37 não estão no catálogo. Comissão e FBA do Keepa, imposto 9,5%, ads 4%.
+
+- **2026-10-01** — Margem Zagonel em `docs/sourcing/zagonel_keepa.xlsx`.
+  Custo = valor com IPI e ST da tabela rev. 03/2026 (sem DIFAL extra, sem 12/13).
+  FBA R$ 6, referral do Keepa, imposto 9,5%, ads 4%. 112 anúncios casados,
+  8 com margem ≥ 20% e quase sem giro. Moment 7500 220 branco (300/mês) e
+  Prima Touch 220 (100/mês) ficam no prejuízo com a Buy Box atual.
+
+- **2026-10-01** — Margem Fazzoletti e Benetton em
+  `docs/sourcing/fazzoletti_benetton_keepa.xlsx` e no canvas
+  `fazzoletti-benetton-keepa`. Custo = catálogo × 12/13 + DIFAL 14%
+  (notas Access RS→SP do 906 azul: ICMS 4%, interna 18%). FBA R$ 6.
+  Benetton só com código impresso no catálogo (56519 saiu). 68 anúncios,
+  15 fecham 20%. Mini Golf 906: 50 un/mês, margem 9,7%.
+
+- **2026-09-30** — Briefing Telegram passou de Opus 5 para **Sonnet 4.5**. Deploy:
+  push no GitHub (Railway puxa sozinho) + `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`,
+  `ANTHROPIC_API_KEY` nas variáveis do worker.
+
+- **2026-09-30** — Telegram diário `vendas_ontem` 07:15: SKU, unidades de ontem
+  (Pending conta; Canceled não) e estoque `fulfillable` + `reserved`. View
+  `v_daily_units_ops` (0075), fora do P&L/`v_order_item_margin` (0009).
+
+- **2026-09-29** — Dump PostgREST de `src_candidates`/`src_suppliers` passou a
+  ler por **chave única + cursor** (`restTodas` em `docs/sourcing/env.mjs`).
+  Range sem ORDER BY pulava linha (Attiva: 0 un/mês no 1º CSV, 100 no 2º).
+  CSV de demanda regenerado com essa leitura.
+
+- **2026-09-29** — Prospecção extra: **279** marcas do CSV de demanda,
+  `nao procurada` e `unidades_mes_keepa > 10`. Após sanitizer: 40 WhatsApp,
+  30 e-mail, 4 formulário (74 `contato_ok`), 204 sem canal, 1 descartado.
+  Nada no Zernio.
+  `VACUUM FULL` → 422 MB. Depois **0073**: apagados 178.571 `src_candidates`
+  com EAN gringo sem `monthly_sold` (ficaram 455 gringos que vendem + BR +
+  sem_ean). Tabela 255→125 MB, banco **292 MB**. Constraint impede o Keepa de
+  repor o corte.
+
+- **2026-09-23** — Prospecção Fase 2: **todas as 256** marcas nunca procuradas
+  com **3 ASINs BR**. 127 `contato_ok` (58 WhatsApp, 66 e-mail, 3 form), 126
+  `sem_contato`, 3 `descartado`. Sem Zernio. Fila seguinte: 2 ASINs.
+
+- **2026-09-23** — Prospecção Fase 2: **todas as 232** marcas nunca procuradas
+  com **5 ou 4 ASINs BR** (58+174). 117 `contato_ok` (61 WhatsApp, 55 e-mail,
+  1 form), 115 `sem_contato`. Sem Zernio. Fila seguinte: 3 ASINs.
+
+- **2026-09-23** — Prospecção Fase 2: **+300 marcas** (2º lote do dia, 10–5
+  ASINs BR: 123útil … Jalice Alumínios). 171 `contato_ok` (87 WhatsApp, 75
+  e-mail, 9 form), 128 `sem_contato`, 1 `descartado`. Host que não casava com
+  a marca teve canal zerado. Sem Zernio.
+
+- **2026-09-23** — Prospecção Fase 2: **+300 marcas** nunca procuradas (topo
+  restante por `produtos_br`, a partir de ~34 ASINs: FTW … Campineira). 193
+  `contato_ok` (90 WhatsApp, 98 e-mail, 5 form), 106 `sem_contato`, 1
+  `descartado` (seller “Clicando e Comprando…”). Host que não casava com a
+  marca teve canal zerado. Sem Zernio. Kendall/Multikids/Monzillo continuam
+  na fila (já procuradas, sem canal escrito).
+
+- **2026-09-23** — Prospecção Fase 2: **+60 marcas** em `src_suppliers` (lote
+  depois das 20). 48 `contato_ok`, 12 `sem_contato`. Preferência: 13 WhatsApp
+  (Clic Store, Apolodog, Babebi, Forbis, Dogvix, Furacão Pet, Cotiplas,
+  Maderacco, JEL Plast, Papi, Carimbras, Outlet dos Quadros, NF Pet), 8 form,
+  27 e-mail. Sem Zernio. Fila seguinte por ASINs BR sem canal escrito: Kendall,
+  Multikids Baby, Monzillo.
+
+- **2026-09-23** — Prospecção Fase 2: 20 marcas com mais ASINs BR gravadas em
+  `src_suppliers` (não `src_brands`, drop 0050). WhatsApp comercial: JPS INFO,
+  Mood Pet, Wolff/Lyor (Rojemac, mesmo WA vendedor), MADOG, Mimo Style,
+  Bucaneiros, Basic Pet. Form: Funko/Candide, Chicky. E-mail: o resto.
+  Mood Pet / Basic Pet / Dog Trip compartilham (11) 96509-0401 (Bali Pet).
+  Nada enviado no Zernio. Próxima fila: Maxi Baby, Baby Style, Cegonha Reborn,
+  Porto Brasil, Mileva.
+
+- **2026-09-23** — View `v_src_marcas_busca_cat` (0072): mesma marca fatiada por
+  `category_root` + 1º nó + 2º nó (ex. Pet Shop › Cachorros › Brinquedos; Saúde ›
+  Máscaras › Ortopedia). `v_src_marcas_busca` (0071) segue uma linha por marca.
+
+- **2026-09-23** — View `v_src_marcas_busca` (0071): uma linha por marca_chave com
+  produtos, produtos_br, sum(monthly_sold), canal (WhatsApp/e-mail/form/telefone)
+  e ja_vendo. `v_src_brands` continua; não tinha monthly_sold nem o contato.
+  Fila sem contato com EAN BR: 3.325 marcas. Topo por un/mês BR: AVERT, Zoetis,
+  Special Dog, Premier Pet (Pet Shop puxa porque a varredura tem mais monthlySold).
+
+- **2026-09-23** — Revisão cruzada dos catálogos já vistos (HF, Salvape, Relaxshop,
+  Biotron, Cescorf, For-ty, Indaiá): **42 ASINs com lucro > 0**, **4 com sinal
+  de venda** (Δ avaliações; monthlySold nulo em todos). Augusta G/P, kit
+  pompoarismo Hot Flowers, apoio anti-equino P. Canvas
+  `catalogos-margem-positiva-vende`. DNAC: enviado “vou me cadastrar no site”.
+
+- **2026-09-23** — Lote 2 WhatsApp: Lucitex Lúcia, Korui, VinoWipe, Mebuki,
+  Indaiá, Útil, Sexy Fantasy, Casa Km, MiniDini, Tognato, Legeé, DNAC,
+  Luckspuma, Acqua Aroma, Laço Bebê (sem atacado), Opta Corpus (sem revenda),
+  Flape, Dita Cuja, Lefal, Darling, Monster D. Sem pedido, sem volume.
+  Pulados: Cescorf/Ramuza (pedido), New Form/NCS/Trydal/Lenços/For-ty/Mobil/
+  Wyfort/Siliforma/MD Spirit/Relaxshop/Biotron/Hot Flowers, Tupan ramal,
+  Medicate SAC, Oasis (já passou representante).
+
+- **2026-09-23** — Lote 1 WhatsApp (aprovado): Joyce SalvaPé (vou avaliar), Reliza
+  (cadastro + arquivo), Fisiovital/Bia (mix e preços, sem citar pedido), Decolab
+  (Amazon não encaixa), Essence Dental/Amanda (cadastro + CNAE).
+
+- **2026-09-23** — SalvaPé LJE (Joyce, Zernio) × Keepa: 742 refs OCR da tabela
+  atacado, 36 ASINs da marca, **0 fecha 20%**. Melhor: Bio Air cotação R$ 388
+  vs BB R$ 689,90 (+15,9%, 8 reviews) e Augusta G +12% (41 reviews). Tipoia e
+  tala de punho no prejuízo. Canvas `salvape-tabela-keepa`. Sem WhatsApp.
+
+- **2026-09-23** — Biotron jun/2026 × Keepa: 86 linhas, 3 ASINs odontológicos
+  (câmara −4%, negato +9–10%). 6 ASINs Keepa são ração de outra linha. Canvas
+  `biotron-tabela-keepa`. WhatsApp da tabela ainda sem “vou avaliar”.
+
+- **2026-09-23** — Relaxshop: 3 PDFs do Zernio (massagem, Catálogo 2026, churrasco)
+  cruzados com 10 ASINs Keepa. Tabela única no canvas `relaxshop-todos-catalogos-keepa`.
+  Foot Ultra +27% (382 reviews); Bio Plus prejuízo; churrasco sem Keepa. monthlySold nulo.
+
+- **2026-09-23** — Hot Flowers: baixei de novo a tabela atacado do Zernio (325 SKUs). Cruzamento
+  com 13 ASINs Keepa: nenhum fecha 20%. Peridell e combo Dell+Peridell (melhor rank/reviews) saem
+  no prejuízo — custo à vista acima da BB. Melhor margem é Ylang ~17% com demanda parada.
+  Canvas `hotflowers-tabela-keepa`. Joyce Salvapé já respondida pelo dono; próximo WhatsApp era
+  Hot Flowers (ainda não enviei).
+
+- **2026-09-22** — Respostas Zernio: Ramuza/New Form/Trydal passaram WhatsApp de compras. `src_suppliers.whatsapp` atualizado e `apresentacao_fornecedor_novo` enviado nesses 3 números (one-shot). Tupan = ramal/e-mail; Medicate/Jamir = SAC, comercial por telefone.
+
+- **2026-09-22** — Primeiro WhatsApp marcado em `src_suppliers.primeiro_contato_em` (`0070`). Quem já recebeu `apresentacao_fornecedor_novo` não recebe esse template de novo.
+
+- **2026-09-22** — FBA esperado ignora faturamento com taxa R$ 0,00 (`0069_amazon_fba_ignora_zero.sql`).
+  B20-BANHO-SUPERMEDY e BIC0948-VIT copiavam o último pedido zerado; a tarifa normal é R$ 6,00.
 
 - **2026-09-21** — Produtos: faturamento e lucro do estoque se vender tudo no preço da oferta em destaque (disponível + a caminho, com custo e Buy Box). Sem oferta ou sem custo fica de fora dos dois totais.
 
@@ -1109,6 +1369,14 @@ Ajustes feitos na sessão 2 por causa disso:
   `v_sku_fee_profile.fixed_fee`: o comprador paga e a Amazon estorna, o líquido é zero.
   BIC0948-VIT tinha aparecido com R$ 9,90 (6 + 3,90 de embrulho). `CORRETOR-BOOST-G`
   estava em R$ 13,90 em vez de R$ 5,00.
+
+- **2026-09-21** — Dono: **não subir bot WhatsApp/Zernio em produção.** Worker local que ficou
+  dias no ar mandou o `alerts` 18:30 no Telegram (prod sem bot). Processo na 8080 morto.
+  Contexto da Fase 3 atualizado (margem desmembrada no Telegram, Keepa reviews/monthSold,
+  vendas 30d, `ia volta`).
+
+- **2026-09-18** — Teste Copespuma/Buba no zap de teste. Cotação em texto = preço, não MOQ.
+  Webhook + túnel. `0061`–`0067` no overview. Kill switch off. Sem tela no amz-dash.
 
 - **2026-09-17** — Sessão 11 (cont.): **Blindagem contra remessas parciais na Amazon (`0060_amazon_remessas_completas.sql`)**:
   - Investigado caso do guarda-chuva `CHUVA-906AZUL`: no pedido mais recente (702-3323166-5629042, de 2 un. a R$ 159,77 cada = R$ 319,54), a Amazon postou a remessa de apenas 1 das 2 unidades (Principal R$ 159,77 e FBA R$ 6,00), mas cobrou a comissão das duas unidades juntas (R$ 43,13).

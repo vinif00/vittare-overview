@@ -23,6 +23,7 @@ import { runJob } from "../lib/syncRun.js";
 import { setPrice } from "../lib/pricing.js";
 import { enviarTelegram, esc } from "../lib/telegram.js";
 import { refreshPricingAsins } from "./pricing.js";
+import { syncKelogelDip } from "./kelogelDip.js";
 
 interface Cycle {
   tenant_id: string; seller_sku: string; asin: string; enabled: boolean;
@@ -44,6 +45,7 @@ function inicioDoDiaSP(): string {
 }
 
 export async function syncPriceCycle() {
+  await syncKelogelDip().catch((err) => log.warn({ err: String(err) }, "kelogel: ciclo falhou"));
   const tenantId = env().TENANT_ID;
   // Fora do runJob de propósito: sem ciclo ativo (ou sem a migration 0078) não grava sync_runs nem avisa falha.
   const { data: ativos, error } = await db().from("price_cycles").select("*")
