@@ -93,6 +93,7 @@ const ORDEM_DOS_PASSOS = [
   "refresh_mv_ml_order_item_margin",
   "refresh_mv_ads_spend_daily",
   "refresh_mv_sku_pricing",
+  "refresh_mv_product_summary_30d",
 ] as const;
 
 function passosPara(jobs: Set<string>): string[] {
@@ -110,6 +111,9 @@ function passosPara(jobs: Set<string>): string[] {
   // Preço (0033): muda com o job `pricing`, e também quando custo ou taxa mudam — a margem por
   // SKU sai de `v_product_unit_cost_cached` + `v_sku_fee_profile`, não só da oferta.
   if (amazonPesado || jobs.has("pricing")) passos.add("refresh_mv_sku_pricing");
+  // Resumo da tela Produtos (0085). Lê margem, custo e estoque já gravados. Sem esta foto a
+  // view viva estoura os 8 s do PostgREST e a página aparece vazia.
+  if (amazonPesado) passos.add("refresh_mv_product_summary_30d");
   return ORDEM_DOS_PASSOS.filter((p) => passos.has(p));
 }
 

@@ -37,7 +37,8 @@ export async function getStockCoverage(): Promise<StockCoverage[]> {
 
 export async function getProductSummary(): Promise<ProductSummary30d[]> {
   const sb = await createClient();
-  const { data } = await sb.from("v_product_summary_30d").select("*").order("revenue30", { ascending: false });
+  const { data, error } = await sb.from("v_product_summary_30d").select("*").order("revenue30", { ascending: false });
+  if (error) console.error("getProductSummary falhou:", error.message);
   return (data ?? []) as ProductSummary30d[];
 }
 

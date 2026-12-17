@@ -1125,6 +1125,8 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
+- **2026-12-17** — Tela Produtos vazia ("Nenhum SKU mapeado") com 122 SKUs no banco. `v_product_summary_30d` ao vivo estoura os 8 s do PostgREST (ORDER BY + LIMIT) e o site trata o erro como lista vazia. 0085 grava `mv_product_summary_30d` e a view com o mesmo nome passa a ler a foto. O worker refresca no passo `refresh_mv_product_summary_30d`, junto dos jobs que mudam venda, custo ou estoque.
+
 - **2026-12-09** — Ciclo da Kelogel só no worker (0083, `kelogel_dips`), sem tela. A cada minuto: se a oferta em destaque tem margem positiva e está mais barata, desce até ela, fica 2 h e volta ao piso (sugerido × 0,90). Espera 1 h no piso antes de repetir. Pisos: areolar 114,21, placa 3×70 121,91, tape 94,41. A T mama fica de fora (0084, `enabled = false`), mesmo com a oferta em destaque muito abaixo. Anúncio inativo não entra. Areolar está em 91,44, abaixo do piso: a primeira passada sobe para 114,21.
 
 - **2026-12-08** — **0082**: `entrada_entrega_futura` (CFOP 6117, `considerar_estoque`) entra em `v_purchase_items`. A 6922 continua de fora. O brinde da 0016 cola nessa compra. OR60-3 VIT saiu de custo R$ 0 / margem 72,6% para lote de 11 un. a R$ 81,09 (10 × R$ 89,20 + 1 brinde) e margem ~26%. A mesma NF 195805 corrige OR1026, OR1028, OR1454, RV04 e as tipoias. O andador SC300 ganha os lotes de 48 e 100 que estavam marcados como estoque e a view ignorava. Caches de custo e margem atualizados.
