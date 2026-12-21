@@ -93,7 +93,14 @@ const ORDEM_DOS_PASSOS = [
   "refresh_mv_ml_order_item_margin",
   "refresh_mv_ads_spend_daily",
   "refresh_mv_sku_pricing",
+  "refresh_mv_daily_units",
+  "refresh_mv_daily_pnl",
+  "refresh_mv_stock_coverage",
   "refresh_mv_product_summary_30d",
+  "refresh_mv_ml_daily_units",
+  "refresh_mv_ml_daily_pnl",
+  "refresh_mv_ml_stock_coverage",
+  "refresh_mv_ml_product_summary_30d",
 ] as const;
 
 function passosPara(jobs: Set<string>): string[] {
@@ -111,9 +118,20 @@ function passosPara(jobs: Set<string>): string[] {
   // Preço (0033): muda com o job `pricing`, e também quando custo ou taxa mudam — a margem por
   // SKU sai de `v_product_unit_cost_cached` + `v_sku_fee_profile`, não só da oferta.
   if (amazonPesado || jobs.has("pricing")) passos.add("refresh_mv_sku_pricing");
-  // Resumo da tela Produtos (0085). Lê margem, custo e estoque já gravados. Sem esta foto a
-  // view viva estoura os 8 s do PostgREST e a página aparece vazia.
-  if (amazonPesado) passos.add("refresh_mv_product_summary_30d");
+  // Fotos das telas (0086). Unidades e P&L leem a margem já gravada; estoque lê as unidades;
+  // o resumo de Produtos lê unidades e estoque. Sem estas fotos a visita recalcula a view viva.
+  if (amazonPesado) {
+    passos.add("refresh_mv_daily_units");
+    passos.add("refresh_mv_daily_pnl");
+    passos.add("refresh_mv_stock_coverage");
+    passos.add("refresh_mv_product_summary_30d");
+  }
+  if (ml) {
+    passos.add("refresh_mv_ml_daily_units");
+    passos.add("refresh_mv_ml_daily_pnl");
+    passos.add("refresh_mv_ml_stock_coverage");
+    passos.add("refresh_mv_ml_product_summary_30d");
+  }
   return ORDEM_DOS_PASSOS.filter((p) => passos.has(p));
 }
 
@@ -176,6 +194,8 @@ async function dispararRefresh() {
  */
 export async function flushRefresh() {
   if (timer) { clearTimeout(timer); timer = null; }
+  // Um refresh já em curso precisa terminar antes: senão o pedido explícito volta sem foto nova.
+  while (rodando) await new Promise((r) => setTimeout(r, 400));
   await dispararRefresh();
 }
 

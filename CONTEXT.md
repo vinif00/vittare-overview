@@ -3,6 +3,12 @@
 > Leia este arquivo inteiro antes de qualquer alteração. Ele é a memória do projeto.
 > Atualize a seção "Histórico" e "Próximos passos" ao final de cada sessão de trabalho.
 
+## Estado atual (21/12/2026)
+
+As telas leem foto, no mesmo desenho de Produtos. Medido em 21/12/2026, com o tenant filtrado: `v_stock_coverage` caiu de 6,2 s para ~7 ms (128 linhas); `v_daily_pnl` 30d ~5 ms; `v_ml_daily_pnl` 30d ~7 ms; `v_ml_product_summary_30d` ~1 ms; o último sync de cada página, de 0,4 s para ~3 ms. A regra continua nas views `*_live`. O worker refresca as fotos depois do sync, em background. O botão **Atualizar** no cabeçalho pede esse refresh e só troca os números quando a foto nova fica pronta. Migrations 0086 e 0087 já estão no banco. O botão e os passos novos do worker ainda não foram publicados.
+
+Navegação do painel, local e ainda sem deploy: o clique no menu, no filtro de período ou em outro link interno troca a área da página pelo esqueleto na hora. O item clicado ganha um ponto, o cursor vira espera e uma faixa fina aparece no topo. Quando os dados chegam, a página real substitui o esqueleto. Vale para Amazon e Mercado Livre.
+
 ## ⚠️ Números anteriores a 15/09/2026 estão obsoletos
 
 O dono subiu o **histórico completo de compras** em 15/09. Toda contagem, valor e percentual que
@@ -941,6 +947,11 @@ Ajustes feitos na sessão 2 por causa disso:
 - Fuso: `v_order_item_margin` converte `purchase_date` para `settings.timezone`; `v_ads_spend_daily` usa `America/Sao_Paulo` fixo.
 - Vercel: o site usa cookies (dinâmico), fine. O `WORKER_URL` precisa ser público (Railway dá domínio).
 
+## Próximos passos (21/12/2026)
+
+0. **Cache das telas (0086/0087)** está no banco e conferido no `localhost:3000`. O site em produção já lê as fotos, porque as views mudaram de nome no mesmo banco. O worker de produção ainda não tem os passos novos; a 0087 faz o último passo que ele já chama refrescar também as fotos novas. Publicar site e worker quando o dono pedir, para o botão Atualizar e o `agora=1` valerem lá.
+1. **Navegação com esqueleto** está no disco e conferida no `localhost:3000`. Ainda não foi commitada nem publicada. Sobe só quando o dono pedir.
+
 ## Próximos passos (13/09/2026, sessão 5)
 
 0. ~~Esperar o `orders`~~ / ~~`git push`~~ / ~~conferir o `refresh_dashboard`~~ **feitos na sessão 5.**
@@ -1124,6 +1135,10 @@ Ajustes feitos na sessão 2 por causa disso:
     Falta `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` e `ANTHROPIC_API_KEY`. Não iniciado.
 
 ## Histórico
+
+- **2026-12-21** — Telas lentas porque recalculavam a view a cada visita. Estoque varria 51.579 snapshots (~6,2 s); o último sync, em toda página, fazia seq scan (~0,4 s). 0086 grava fotos de unidades, P&L, estoque e resumo do ML, e as views com o nome antigo passam a ler a foto. 0087 faz o worker atual continuar atualizando essas fotos e marca a hora em `dashboard_cache_state`. Botão Atualizar no cabeçalho espera a foto nova. Conferido: estoque 128 linhas, visão geral, vendas por dia, ML visão geral, ML estoque e ML anúncios. Ainda sem deploy do site/worker.
+
+- **2026-12-21** — Navegação do painel: o clique numa página nova não dava sinal e a tela antiga ficava parada até os dados chegarem. Agora o clique troca a área da página pelo esqueleto na hora (`NavigationShell`), o item do menu marca, e o `loading.tsx` segura o esqueleto até a consulta terminar. Conferido em Pedidos → Produtos, Produtos → Estoque, filtro 7 dias e ML → Anúncios. Ainda local, sem commit.
 
 - **2026-12-17** — Tela Produtos vazia ("Nenhum SKU mapeado") com 122 SKUs no banco. `v_product_summary_30d` ao vivo estoura os 8 s do PostgREST (ORDER BY + LIMIT) e o site trata o erro como lista vazia. 0085 grava `mv_product_summary_30d` e a view com o mesmo nome passa a ler a foto. O worker refresca no passo `refresh_mv_product_summary_30d`, junto dos jobs que mudam venda, custo ou estoque.
 

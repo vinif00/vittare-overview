@@ -1,6 +1,6 @@
 "use client";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NavLink } from "./NavLink";
 import { ThemeToggle } from "./ThemeToggle";
 
 // Navegação própria do canal Mercado Livre. O painel da Amazon tem a sua (Nav.tsx) e as duas
@@ -27,15 +27,12 @@ export function MlNav() {
           const active = it.href === "/ml" ? path === "/ml" : path.startsWith(it.href);
           return (
             <li key={it.href} className="shrink-0">
-              <Link href={it.href}
-                className={`block px-3 py-3 md:py-2 md:rounded-md text-sm whitespace-nowrap ${active ? "text-ink font-medium md:bg-bg border-b-2 md:border-b-0 border-ink" : "text-muted hover:text-ink"}`}>
-                {it.label}
-              </Link>
+              <NavLink href={it.href} label={it.label} active={active} />
             </li>
           );
         })}
         <li className="shrink-0 md:mt-6 md:border-t md:border-line md:pt-3">
-          <Link href="/" className="block px-3 py-3 md:py-2 md:rounded-md text-sm whitespace-nowrap text-muted hover:text-ink">← Painel Amazon</Link>
+          <NavLink href="/" label="← Painel Amazon" active={false} />
         </li>
         <li className="md:hidden shrink-0 flex items-center px-3"><ThemeToggle /></li>
       </ul>

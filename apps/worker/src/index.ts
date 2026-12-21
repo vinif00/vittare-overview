@@ -11,7 +11,7 @@ import { log } from "./lib/logger.js";
 import { JOBS, runJobSafe, runFullSync, type JobName } from "./jobs/index.js";
 import { setPrice } from "./lib/pricing.js";
 import { db } from "./lib/supabase.js";
-import { agendarRefresh } from "./lib/syncRun.js";
+import { agendarRefresh, flushRefresh } from "./lib/syncRun.js";
 
 const e = env();
 const tz = e.TZ;
@@ -111,8 +111,11 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/refresh") {
     if (req.headers["x-sync-secret"] !== e.SYNC_SECRET) { res.writeHead(401); return void res.end(); }
     const canal = url.searchParams.get("canal") === "ml" ? "ml_orders" : "orders";
-    res.writeHead(202, { "content-type": "application/json" }); res.end(JSON.stringify({ refreshing: canal }));
-    void agendarRefresh(canal);
+    // agora=1: o botão Atualizar do site. Pula o debounce de 60 s e refresca em background.
+    const agora = url.searchParams.get("agora") === "1";
+    res.writeHead(202, { "content-type": "application/json" }); res.end(JSON.stringify({ refreshing: canal, agora }));
+    agendarRefresh(canal);
+    if (agora) void flushRefresh();
     return;
   }
   // POST /price  { sku, price, reason? }  (header: x-sync-secret) — botão "Igualar" / edição de preço no site
