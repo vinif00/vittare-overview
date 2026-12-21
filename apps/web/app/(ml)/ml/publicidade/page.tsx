@@ -4,7 +4,9 @@ import { Kpi } from "@/components/Kpi";
 import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
 import { money, n, pct, day } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 export default async function MlAdsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: d } = await searchParams;
@@ -55,6 +57,7 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
           </p>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+            <SortableTable>
             <table className="data">
               <thead><tr>
                 <th>Anúncio</th><th>SKU</th><th className="r">Investido</th><th className="r">Cliques</th><th className="r">CPC</th>
@@ -68,23 +71,23 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
                   const liquido = margem - Number(a.ads_cost30);
                   return (
                     <tr key={a.item_id}>
-                      <td className="max-w-[28ch]" title={info?.title ?? a.item_id}><div className="flex items-center gap-2"><ProductThumb src={info?.thumb} alt={info?.title ?? a.item_id} size={28} /><span className="truncate">{info?.title ?? a.item_id}</span></div></td>
-                      <td className="text-muted"><LinkAnuncio href={urlMl(info?.permalink, a.item_id)}>{info?.sku ?? "—"}</LinkAnuncio></td>
-                      <td className="r font-medium">{money(a.ads_cost30, true)}</td>
-                      <td className="r">{n(a.clicks30)}</td>
-                      <td className="r text-muted">{money(a.cpc30, true)}</td>
-                      <td className="r">{money(a.ads_revenue30)}</td>
-                      <td className={`r ${Number(a.roas30 ?? 0) >= 4 ? "text-pos" : Number(a.roas30 ?? 0) > 0 ? "text-warn" : "text-muted"}`}>
+                      <td className="max-w-[28ch]" title={info?.title ?? a.item_id} data-sort={sortValue(info?.title ?? a.item_id)}><div className="flex items-center gap-2"><ProductThumb src={info?.thumb} alt={info?.title ?? a.item_id} size={28} /><span className="truncate">{info?.title ?? a.item_id}</span></div></td>
+                      <td className="text-muted" data-sort={sortValue(info?.sku)}><LinkAnuncio href={urlMl(info?.permalink, a.item_id)}>{info?.sku ?? "—"}</LinkAnuncio></td>
+                      <td className="r font-medium" data-sort={sortValue(a.ads_cost30)}>{money(a.ads_cost30, true)}</td>
+                      <td className="r" data-sort={sortValue(a.clicks30)}>{n(a.clicks30)}</td>
+                      <td className="r text-muted" data-sort={sortValue(a.cpc30)}>{money(a.cpc30, true)}</td>
+                      <td className="r" data-sort={sortValue(a.ads_revenue30)}>{money(a.ads_revenue30)}</td>
+                      <td className={`r ${Number(a.roas30 ?? 0) >= 4 ? "text-pos" : Number(a.roas30 ?? 0) > 0 ? "text-warn" : "text-muted"}`} data-sort={sortValue(a.roas30)}>
                         {a.roas30 == null ? "—" : Number(a.roas30).toFixed(2)}
                       </td>
-                      <td className="r">{pct(a.acos30)}</td>
-                      <td className={`r ${margem >= 0 ? "" : "text-neg"}`}>{money(margem, true)}</td>
-                      <td className={`r font-medium ${liquido >= 0 ? "text-pos" : "text-neg"}`}>{money(liquido, true)}</td>
-                      <td className={`r ${!info?.stock ? "text-warn" : ""}`}>{n(info?.stock ?? 0)}</td>
+                      <td className="r" data-sort={sortValue(a.acos30)}>{pct(a.acos30)}</td>
+                      <td className={`r ${margem >= 0 ? "" : "text-neg"}`} data-sort={sortValue(margem)}>{money(margem, true)}</td>
+                      <td className={`r font-medium ${liquido >= 0 ? "text-pos" : "text-neg"}`} data-sort={sortValue(liquido)}>{money(liquido, true)}</td>
+                      <td className={`r ${!info?.stock ? "text-warn" : ""}`} data-sort={sortValue(info?.stock ?? 0)}>{n(info?.stock ?? 0)}</td>
                     </tr>
                   );
                 })}
-                <tr className="border-t border-line">
+                <tr className="border-t border-line" data-pin="">
                   <td colSpan={8} className="font-medium">Total dos anúncios com investimento</td>
                   <td className="r">{money(margemTotal, true)}</td>
                   <td className={`r font-medium ${margemTotal - custo30 >= 0 ? "text-pos" : "text-neg"}`}>{money(margemTotal - custo30, true)}</td>
@@ -92,10 +95,12 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
                 </tr>
               </tbody>
             </table>
+            </SortableTable>
           </section>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
             <h2 className="text-sm text-muted px-4 pt-3">Por dia</h2>
+            <SortableTable>
             <table className="data">
               <thead><tr>
                 <th>Dia</th><th className="r">Investido</th><th className="r">Cliques</th><th className="r">Impressões</th>
@@ -104,38 +109,41 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
               <tbody>
                 {[...serie].reverse().map((x) => (
                   <tr key={x.date}>
-                    <td>{day(x.date)}</td>
-                    <td className="r">{money(x.ads_cost, true)}</td>
-                    <td className="r">{n(x.clicks)}</td>
-                    <td className="r text-muted">{n(x.prints)}</td>
-                    <td className="r text-muted">{pct(x.prints ? x.clicks / x.prints : null, 2)}</td>
-                    <td className="r">{money(x.ads_revenue)}</td>
-                    <td className="r">{n(x.ads_units)}</td>
-                    <td className="r text-muted">{n(x.organic_units)}</td>
+                    <td data-sort={sortValue(x.date)}>{day(x.date)}</td>
+                    <td className="r" data-sort={sortValue(x.ads_cost)}>{money(x.ads_cost, true)}</td>
+                    <td className="r" data-sort={sortValue(x.clicks)}>{n(x.clicks)}</td>
+                    <td className="r text-muted" data-sort={sortValue(x.prints)}>{n(x.prints)}</td>
+                    <td className="r text-muted" data-sort={sortValue(x.prints ? x.clicks / x.prints : null)}>{pct(x.prints ? x.clicks / x.prints : null, 2)}</td>
+                    <td className="r" data-sort={sortValue(x.ads_revenue)}>{money(x.ads_revenue)}</td>
+                    <td className="r" data-sort={sortValue(x.ads_units)}>{n(x.ads_units)}</td>
+                    <td className="r text-muted" data-sort={sortValue(x.organic_units)}>{n(x.organic_units)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </SortableTable>
           </section>
 
           {campanhas.length > 0 && (
             <section className="bg-surface border border-line rounded-lg p-4">
               <h2 className="font-medium mb-2">Campanhas</h2>
+              <SortableTable>
               <table className="data">
                 <thead><tr><th>Campanha</th><th>Status</th><th>Estratégia</th><th className="r">Alvo ROAS</th><th className="r">Alvo ACOS</th><th className="r">Orçamento/dia</th></tr></thead>
                 <tbody>
                   {campanhas.map((c) => (
                     <tr key={c.campaign_id}>
-                      <td className="font-medium">{c.name}</td>
-                      <td className={c.status === "active" ? "text-pos" : "text-muted"}>{c.status}</td>
-                      <td className="text-muted">{c.strategy}</td>
-                      <td className="r">{c.roas_target ?? "—"}</td>
-                      <td className="r">{c.acos_target ? `${c.acos_target}%` : "—"}</td>
-                      <td className="r">{money(c.daily_budget, true)}</td>
+                      <td className="font-medium" data-sort={sortValue(c.name)}>{c.name}</td>
+                      <td className={c.status === "active" ? "text-pos" : "text-muted"} data-sort={sortValue(c.status)}>{c.status}</td>
+                      <td className="text-muted" data-sort={sortValue(c.strategy)}>{c.strategy}</td>
+                      <td className="r" data-sort={sortValue(c.roas_target)}>{c.roas_target ?? "—"}</td>
+                      <td className="r" data-sort={sortValue(c.acos_target)}>{c.acos_target ? `${c.acos_target}%` : "—"}</td>
+                      <td className="r" data-sort={sortValue(c.daily_budget)}>{money(c.daily_budget, true)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </SortableTable>
             </section>
           )}
 

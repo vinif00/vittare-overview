@@ -2,10 +2,13 @@ import { getMlStockCoverage, getMlItems } from "@/lib/ml/queries";
 import { Empty } from "@/components/Empty";
 import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
 import { n } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 const levelLabel = { critical: "Crítico", warning: "Atenção", ok: "Ok", no_sales: "Sem giro" } as const;
 const levelClass = { critical: "bg-neg-soft text-neg", warning: "bg-warn-soft text-warn", ok: "bg-pos-soft text-pos", no_sales: "bg-bg text-muted" } as const;
+const levelRank = { critical: 0, warning: 1, ok: 2, no_sales: 3 } as const;
 
 export default async function MlStockPage() {
   const [rows, items] = await Promise.all([getMlStockCoverage(), getMlItems()]);
@@ -34,9 +37,10 @@ export default async function MlStockPage() {
           </p>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+            <SortableTable>
             <table className="data">
               <thead><tr>
-                <th></th><th>Anúncio</th><th>SKU</th><th>Envio</th><th>Nível</th>
+                <th data-nosort></th><th>Anúncio</th><th>SKU</th><th>Envio</th><th>Nível</th>
                 <th className="r">Estoque</th><th className="r">Indisponível</th>
                 <th className="r">Média 7d</th><th className="r">Média 30d</th><th className="r">Dias</th><th className="r">Comprar</th>
               </tr></thead>
@@ -44,20 +48,21 @@ export default async function MlStockPage() {
                 {rows.map((r) => (
                   <tr key={`${r.item_id}-${r.variation_id}`}>
                     <td>{r.thumbnail && <img src={r.thumbnail} alt="" width={28} height={28} className="rounded object-cover" />}</td>
-                    <td className="max-w-[30ch] truncate" title={r.title ?? ""}>{r.title ?? r.item_id}</td>
-                    <td className="text-muted"><LinkAnuncio href={urlMl(permalinkByItem.get(r.item_id), r.item_id)}>{r.seller_sku ?? "—"}</LinkAnuncio></td>
-                    <td className="text-muted">{r.is_full ? "Full" : "Próprio"}</td>
-                    <td><span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.level]}`}>{levelLabel[r.level]}</span></td>
-                    <td className="r font-medium">{n(r.stock_qty)}</td>
-                    <td className="r text-muted">{r.not_available_qty ? n(r.not_available_qty) : "—"}</td>
-                    <td className="r">{n(r.avg7, 1)}</td>
-                    <td className="r">{n(r.avg30, 1)}</td>
-                    <td className="r font-medium">{r.days_left == null ? "—" : n(r.days_left)}</td>
-                    <td className="r">{r.suggested_purchase > 0 ? n(r.suggested_purchase) : "—"}</td>
+                    <td className="max-w-[30ch] truncate" title={r.title ?? ""} data-sort={sortValue(r.title ?? r.item_id)}>{r.title ?? r.item_id}</td>
+                    <td className="text-muted" data-sort={sortValue(r.seller_sku)}><LinkAnuncio href={urlMl(permalinkByItem.get(r.item_id), r.item_id)}>{r.seller_sku ?? "—"}</LinkAnuncio></td>
+                    <td className="text-muted" data-sort={sortValue(r.is_full ? "Full" : "Próprio")}>{r.is_full ? "Full" : "Próprio"}</td>
+                    <td data-sort={sortValue(levelRank[r.level])}><span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.level]}`}>{levelLabel[r.level]}</span></td>
+                    <td className="r font-medium" data-sort={sortValue(r.stock_qty)}>{n(r.stock_qty)}</td>
+                    <td className="r text-muted" data-sort={sortValue(r.not_available_qty)}>{r.not_available_qty ? n(r.not_available_qty) : "—"}</td>
+                    <td className="r" data-sort={sortValue(r.avg7)}>{n(r.avg7, 1)}</td>
+                    <td className="r" data-sort={sortValue(r.avg30)}>{n(r.avg30, 1)}</td>
+                    <td className="r font-medium" data-sort={sortValue(r.days_left)}>{r.days_left == null ? "—" : n(r.days_left)}</td>
+                    <td className="r" data-sort={sortValue(r.suggested_purchase)}>{r.suggested_purchase > 0 ? n(r.suggested_purchase) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </SortableTable>
           </section>
         </>
       )}

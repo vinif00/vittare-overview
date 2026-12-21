@@ -5,6 +5,8 @@ import { suggestProduct } from "@/lib/match";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ProductThumb } from "@/components/ProductThumb";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
+import { sortValue } from "@/lib/sort";
 
 const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
@@ -40,20 +42,23 @@ export default async function MlSettingsPage() {
           <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
         </form>
         <div className="overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead><tr><th>Job</th><th>Início</th><th>Status</th><th className="r">Linhas</th><th>Erro</th></tr></thead>
             <tbody>
               {runs.length === 0 && <tr><td colSpan={5} className="text-muted">Nenhuma sincronização do ML ainda.</td></tr>}
               {runs.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.job}</td><td>{ago(r.started_at)}</td>
-                  <td className={r.status === "ok" ? "text-pos" : r.status === "error" ? "text-neg" : "text-muted"}>{r.status}</td>
-                  <td className="r">{r.rows_written}</td>
-                  <td className="max-w-[40ch] truncate text-xs text-neg" title={r.error ?? ""}>{r.error?.split("\n")[0] ?? ""}</td>
+                  <td data-sort={sortValue(r.job)}>{r.job}</td>
+                  <td data-sort={sortValue(r.started_at)}>{ago(r.started_at)}</td>
+                  <td className={r.status === "ok" ? "text-pos" : r.status === "error" ? "text-neg" : "text-muted"} data-sort={sortValue(r.status)}>{r.status}</td>
+                  <td className="r" data-sort={sortValue(r.rows_written)}>{r.rows_written}</td>
+                  <td className="max-w-[40ch] truncate text-xs text-neg" title={r.error ?? ""} data-sort={sortValue(r.error)}>{r.error?.split("\n")[0] ?? ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </SortableTable>
         </div>
       </section>
 
@@ -118,13 +123,14 @@ export default async function MlSettingsPage() {
       <section className="bg-surface border border-line rounded-lg p-4 space-y-3">
         <h2 className="font-medium">Anúncios vinculados <span className="text-muted font-normal">({linked.length})</span></h2>
         <div className="overflow-x-auto">
+          <SortableTable>
           <table className="data">
-            <thead><tr><th>SKU</th><th>Anúncio</th><th>Produto interno</th><th className="r">Un./SKU</th><th></th></tr></thead>
+            <thead><tr><th>SKU</th><th>Anúncio</th><th data-nosort>Produto interno</th><th className="r" data-nosort>Un./SKU</th><th data-nosort></th></tr></thead>
             <tbody>
               {linked.map((i) => (
                 <tr key={`${i.item_id}-${i.variation_id}`}>
-                  <td className="font-medium"><LinkAnuncio href={urlMl(i.permalink, i.item_id)}>{i.seller_sku ?? "—"}</LinkAnuncio></td>
-                  <td className="max-w-[28ch] truncate" title={i.title ?? ""}>{i.title ?? "—"}</td>
+                  <td className="font-medium" data-sort={sortValue(i.seller_sku)}><LinkAnuncio href={urlMl(i.permalink, i.item_id)}>{i.seller_sku ?? "—"}</LinkAnuncio></td>
+                  <td className="max-w-[28ch] truncate" title={i.title ?? ""} data-sort={sortValue(i.title)}>{i.title ?? "—"}</td>
                   <td colSpan={3}>
                     <form action={linkMlItem} className="flex gap-2 items-center flex-wrap">
                       <input type="hidden" name="item_id" value={i.item_id} />
@@ -141,6 +147,7 @@ export default async function MlSettingsPage() {
               ))}
             </tbody>
           </table>
+          </SortableTable>
         </div>
       </section>
 
@@ -151,20 +158,22 @@ export default async function MlSettingsPage() {
           Serve para conferir se algum tipo novo apareceu e ainda não está classificado na margem.
         </p>
         <div className="overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead><tr><th>Tipo</th><th>Descrição</th><th className="r">Linhas</th><th className="r">Total</th></tr></thead>
             <tbody>
               {billing.length === 0 && <tr><td colSpan={4} className="text-muted">Nada sincronizado ainda.</td></tr>}
               {billing.map((b) => (
                 <tr key={b.charge_type ?? "-"}>
-                  <td className="font-medium">{b.charge_type}</td>
-                  <td className="text-muted max-w-[40ch] truncate" title={b.detail ?? ""}>{b.detail ?? "—"}</td>
-                  <td className="r">{n(b.lines)}</td>
-                  <td className={`r ${b.total < 0 ? "" : "text-pos"}`}>{money(b.total, true)}</td>
+                  <td className="font-medium" data-sort={sortValue(b.charge_type)}>{b.charge_type}</td>
+                  <td className="text-muted max-w-[40ch] truncate" title={b.detail ?? ""} data-sort={sortValue(b.detail)}>{b.detail ?? "—"}</td>
+                  <td className="r" data-sort={sortValue(b.lines)}>{n(b.lines)}</td>
+                  <td className={`r ${b.total < 0 ? "" : "text-pos"}`} data-sort={sortValue(b.total)}>{money(b.total, true)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </SortableTable>
         </div>
       </section>
     </div>

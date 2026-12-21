@@ -3,7 +3,9 @@ import { Empty } from "@/components/Empty";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { ProductThumb } from "@/components/ProductThumb";
 import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
 import { daysAgoISO, day, n } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 /** A linha é indexada por SKU, mas cai no ASIN quando o pedido não trouxe SKU (ver abaixo). */
 const PARECE_ASIN = /^B[A-Z0-9]{9}$/;
@@ -38,6 +40,7 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
       </div>
       {rows.length === 0 ? <Empty title="Sem vendas no período" /> : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead><tr>
               <th className="sticky left-0 bg-surface">SKU</th>
@@ -48,7 +51,7 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
               {rows.map((r) => (
                 <tr key={r.sku}>
                   {/* a foto vai DENTRO da célula fixa: uma coluna nova quebraria o `sticky left-0` */}
-                  <td className="sticky left-0 bg-surface font-medium">
+                  <td className="sticky left-0 bg-surface font-medium" data-sort={sortValue(r.sku)}>
                     <div className="flex items-center gap-2">
                       <ProductThumb src={images.get(r.sku)} alt={titles.get(r.sku) ?? r.sku} size={28} />
                       <div className="min-w-0">
@@ -60,14 +63,15 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
                   {dates.map((dt) => {
                     const v = r.m.get(dt) ?? 0;
                     const a = v === 0 ? 0 : 0.15 + 0.75 * (v / max);
-                    return <td key={dt} className="r" style={{ background: v ? `rgba(15,118,110,${a.toFixed(2)})` : undefined, color: a > 0.55 ? "#fff" : undefined }}>{v || ""}</td>;
+                    return <td key={dt} className="r" data-sort={sortValue(v)} style={{ background: v ? `rgba(15,118,110,${a.toFixed(2)})` : undefined, color: a > 0.55 ? "#fff" : undefined }}>{v || ""}</td>;
                   })}
-                  <td className="r font-medium">{n(r.total)}</td>
-                  <td className="r text-muted">{n(r.total / days, 1)}</td>
+                  <td className="r font-medium" data-sort={sortValue(r.total)}>{n(r.total)}</td>
+                  <td className="r text-muted" data-sort={sortValue(r.total / days)}>{n(r.total / days, 1)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </SortableTable>
         </section>
       )}
     </div>

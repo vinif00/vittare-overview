@@ -4,7 +4,9 @@ import { Kpi } from "@/components/Kpi";
 import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
 import { money, n, pct } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 export default async function MlConversionPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: d } = await searchParams;
@@ -51,6 +53,7 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
           </p>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+            <SortableTable>
             <table className="data">
               <thead><tr>
                 <th>Anúncio</th><th>SKU</th><th className="r">Visitas</th><th className="r">Unidades</th>
@@ -59,19 +62,20 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
               <tbody>
                 {ordered.map(([itemId, v]) => (
                   <tr key={itemId}>
-                    <td className="max-w-[36ch]" title={titleOf.get(itemId) ?? itemId}><div className="flex items-center gap-2"><ProductThumb src={thumbOf.get(itemId)} alt={titleOf.get(itemId) ?? itemId} size={28} /><span className="truncate">{titleOf.get(itemId) ?? itemId}</span></div></td>
-                    <td className="text-muted"><LinkAnuncio href={urlMl(permalinkOf.get(itemId), itemId)}>{skuOf.get(itemId) ?? "—"}</LinkAnuncio></td>
-                    <td className="r">{n(v.visits)}</td>
-                    <td className="r">{n(v.units)}</td>
-                    <td className={`r ${v.visits > 30 && v.units === 0 ? "text-warn" : ""}`}>
+                    <td className="max-w-[36ch]" title={titleOf.get(itemId) ?? itemId} data-sort={sortValue(titleOf.get(itemId) ?? itemId)}><div className="flex items-center gap-2"><ProductThumb src={thumbOf.get(itemId)} alt={titleOf.get(itemId) ?? itemId} size={28} /><span className="truncate">{titleOf.get(itemId) ?? itemId}</span></div></td>
+                    <td className="text-muted" data-sort={sortValue(skuOf.get(itemId))}><LinkAnuncio href={urlMl(permalinkOf.get(itemId), itemId)}>{skuOf.get(itemId) ?? "—"}</LinkAnuncio></td>
+                    <td className="r" data-sort={sortValue(v.visits)}>{n(v.visits)}</td>
+                    <td className="r" data-sort={sortValue(v.units)}>{n(v.units)}</td>
+                    <td className={`r ${v.visits > 30 && v.units === 0 ? "text-warn" : ""}`} data-sort={sortValue(v.visits ? v.units / v.visits : null)}>
                       {v.visits ? pct(v.units / v.visits) : "—"}
                     </td>
-                    <td className="r">{money(v.revenue)}</td>
-                    <td className="r text-muted">{v.visits ? money(v.revenue / v.visits, true) : "—"}</td>
+                    <td className="r" data-sort={sortValue(v.revenue)}>{money(v.revenue)}</td>
+                    <td className="r text-muted" data-sort={sortValue(v.visits ? v.revenue / v.visits : null)}>{v.visits ? money(v.revenue / v.visits, true) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </SortableTable>
           </section>
           <p className="text-xs text-faint">Linha em amarelo na conversão: anúncio com visitas mas sem nenhuma venda no período.</p>
         </>

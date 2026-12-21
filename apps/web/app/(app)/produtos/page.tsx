@@ -6,7 +6,9 @@ import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 import { RecompraSimulador } from "@/components/RecompraSimulador";
 import { TableSearchBar } from "@/components/TableSearchBar";
+import { SortableTable } from "@/components/SortableTable";
 import { money, n, pct, ago, normalizeSearch } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 const levelClass: Record<string, string> = {
   critical: "bg-neg-soft text-neg",
@@ -144,10 +146,11 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
         </Empty>
       ) : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead>
               <tr>
-                <th className="w-12"></th>
+                <th className="w-12" data-nosort></th>
                 <th>SKU / Produto</th>
                 <th className="r">Meu Preço<div className="text-xs font-normal text-faint">tarifa · FBA · margem · eq.</div></th>
                 <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
@@ -157,8 +160,8 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                 <th className="r">Oferta em destaque<div className="text-xs font-normal text-faint">total · margem</div></th>
                 <th className="r" title="Preço estimado pela Amazon para ganhar a oferta em destaque (FOEP)">Preço p/ destaque<div className="text-xs font-normal text-faint">FOEP · margem</div></th>
                 <th className="r">Custo un.</th>
-                <th title="Simule a margem no preço atual e na Buy Box ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
-                <th className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]">Ação</th>
+                <th data-nosort title="Simule a margem no preço atual e na Buy Box ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
+                <th className="sticky right-0 bg-surface shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]" data-nosort>Ação</th>
               </tr>
             </thead>
             <tbody>
@@ -193,7 +196,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 2. SKU / ASIN / Título */}
-                    <td className="font-medium max-w-[26ch]">
+                    <td className="font-medium max-w-[26ch]" data-sort={sortValue(r.seller_sku)}>
                       <LinkAnuncio href={urlAmazon(r.asin)}>{r.seller_sku}</LinkAnuncio>
                       <div className="text-xs text-faint flex items-center gap-1.5 flex-wrap">
                         <span>{r.asin}</span>
@@ -207,7 +210,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 3. Meu Preço + Margem Unidade + Breakeven */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(pr?.my_price)}>
                       {pr?.my_price != null ? (
                         <>
                           <div className="font-medium">
@@ -239,13 +242,13 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 4. Vendas 30d */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.units30)}>
                       <div className="font-medium">{n(r.units30)} un.</div>
                       <div className="text-xs text-muted">{money(r.revenue30)}</div>
                     </td>
 
                     {/* 5. Margem 30d */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.gross_margin30)}>
                       <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
                         {money(r.gross_margin30)}
                       </div>
@@ -253,7 +256,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 6. Tráfego & Conversão */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.sessions)}>
                       <div>{n(r.sessions)} sessões</div>
                       <div className="text-xs text-muted">
                         {pct(r.conversion)} conv. · {pct(r.buy_box_pct, 0)} BB
@@ -261,7 +264,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 7. Estoque & Cobertura */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.stock_total)}>
                       <div>{n(r.stock_total)} un.</div>
                       <div className="mt-0.5">
                         <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
@@ -271,7 +274,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 8. Oferta em Destaque (Buy Box) */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(pr?.buybox_landed)}>
                       {pr?.buybox_exists ? (
                         <>
                           {mine ? (
@@ -304,7 +307,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 9. Preço p/ Destaque (FOEP) */}
-                    <td className={`r whitespace-nowrap ${pr?.foep_price != null ? tone(pr.foep_price > 0 ? (pr.margin_at_foep ?? 0) / pr.foep_price : null) : "text-muted"}`}>
+                    <td className={`r whitespace-nowrap ${pr?.foep_price != null ? tone(pr.foep_price > 0 ? (pr.margin_at_foep ?? 0) / pr.foep_price : null) : "text-muted"}`} data-sort={sortValue(pr?.foep_price ?? pr?.competitive_price)}>
                       {pr?.foep_price != null ? (
                         <>
                           <div className="font-medium">{money(pr.foep_price, true)}</div>
@@ -321,7 +324,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                     </td>
 
                     {/* 10. Custo Unitário */}
-                    <td className={`r whitespace-nowrap ${r.avg_unit_cost == null ? "text-warn" : "text-muted"}`}>
+                    <td className={`r whitespace-nowrap ${r.avg_unit_cost == null ? "text-warn" : "text-muted"}`} data-sort={sortValue(r.avg_unit_cost)}>
                       {r.avg_unit_cost == null ? "sem custo" : money(r.avg_unit_cost, true)}
                     </td>
 
@@ -408,6 +411,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
               })}
             </tbody>
           </table>
+          </SortableTable>
         </section>
       )}
 

@@ -6,6 +6,8 @@ import { suggestProduct } from "@/lib/match";
 import { SubmitButton } from "@/components/SubmitButton";
 import { ProductThumb } from "@/components/ProductThumb";
 import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
+import { sortValue } from "@/lib/sort";
 
 const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
@@ -33,20 +35,23 @@ export default async function SettingsPage() {
           <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
         </form>
         <div className="overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead><tr><th>Job</th><th>Início</th><th>Status</th><th className="r">Linhas</th><th>Erro</th></tr></thead>
             <tbody>
               {runs.length === 0 && <tr><td colSpan={5} className="text-muted">Nenhuma sincronização ainda.</td></tr>}
               {runs.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.job}</td><td>{ago(r.started_at)}</td>
-                  <td className={r.status === "ok" ? "text-pos" : r.status === "error" ? "text-neg" : "text-muted"}>{r.status}</td>
-                  <td className="r">{r.rows_written}</td>
-                  <td className="max-w-[40ch] truncate text-xs text-neg" title={r.error ?? ""}>{r.error?.split("\n")[0] ?? ""}</td>
+                  <td data-sort={sortValue(r.job)}>{r.job}</td>
+                  <td data-sort={sortValue(r.started_at)}>{ago(r.started_at)}</td>
+                  <td className={r.status === "ok" ? "text-pos" : r.status === "error" ? "text-neg" : "text-muted"} data-sort={sortValue(r.status)}>{r.status}</td>
+                  <td className="r" data-sort={sortValue(r.rows_written)}>{r.rows_written}</td>
+                  <td className="max-w-[40ch] truncate text-xs text-neg" title={r.error ?? ""} data-sort={sortValue(r.error)}>{r.error?.split("\n")[0] ?? ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </SortableTable>
         </div>
       </section>
 
@@ -109,14 +114,15 @@ export default async function SettingsPage() {
           Ex.: fardo com 8 pacotes = 8. O custo do SKU vira custo unitário × esse número, e o estoque do kit conta multiplicado.
         </p>
         <div className="overflow-x-auto">
+          <SortableTable>
           <table className="data">
-            <thead><tr><th className="w-12"></th><th>SKU</th><th>Título Amazon</th><th>Produto interno</th><th className="r">Un./SKU</th><th></th></tr></thead>
+            <thead><tr><th className="w-12" data-nosort></th><th>SKU</th><th>Título Amazon</th><th data-nosort>Produto interno</th><th className="r" data-nosort>Un./SKU</th><th data-nosort></th></tr></thead>
             <tbody>
               {linked.map((s) => (
                 <tr key={s.seller_sku}>
                   <td className="w-12"><ProductThumb src={s.image_url} alt={s.title ?? s.seller_sku} /></td>
-                  <td className="font-medium"><LinkAnuncio href={urlAmazon(s.asin)}>{s.seller_sku}</LinkAnuncio></td>
-                  <td className="max-w-[32ch] truncate" title={s.title ?? ""}>{s.title ?? "—"}</td>
+                  <td className="font-medium" data-sort={sortValue(s.seller_sku)}><LinkAnuncio href={urlAmazon(s.asin)}>{s.seller_sku}</LinkAnuncio></td>
+                  <td className="max-w-[32ch] truncate" title={s.title ?? ""} data-sort={sortValue(s.title)}>{s.title ?? "—"}</td>
                   <td colSpan={3}>
                     <form action={linkSku} className="flex gap-2 items-center flex-wrap">
                       <input type="hidden" name="seller_sku" value={s.seller_sku} />
@@ -133,6 +139,7 @@ export default async function SettingsPage() {
               ))}
             </tbody>
           </table>
+          </SortableTable>
         </div>
       </section>
     </div>

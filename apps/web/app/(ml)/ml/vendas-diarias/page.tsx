@@ -3,7 +3,9 @@ import { Empty } from "@/components/Empty";
 import { ProductThumb } from "@/components/ProductThumb";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
+import { SortableTable } from "@/components/SortableTable";
 import { money, n, day } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 export default async function MlDailyUnitsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
   const { days: d } = await searchParams;
@@ -37,6 +39,7 @@ export default async function MlDailyUnitsPage({ searchParams }: { searchParams:
 
       {rows.length === 0 ? <Empty title="Sem vendas no período" /> : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead>
               <tr>
@@ -49,31 +52,32 @@ export default async function MlDailyUnitsPage({ searchParams }: { searchParams:
               {ordered.map(([k, it]) => (
                 <tr key={k}>
                   {/* a foto vai DENTRO da célula fixa: uma coluna nova quebraria o `sticky left-0` */}
-                  <td className="sticky left-0 bg-surface max-w-[30ch]" title={it.label}>
+                  <td className="sticky left-0 bg-surface max-w-[30ch]" title={it.label} data-sort={sortValue(it.label)}>
                     <div className="flex items-center gap-2">
                       <ProductThumb src={it.thumb} alt={it.label} size={28} />
                       <span className="truncate">{it.label}{it.sku && <span className="text-faint"> · <LinkAnuncio href={urlMl(it.permalink, it.itemId)}>{it.sku}</LinkAnuncio></span>}</span>
                     </div>
                   </td>
                   {dates.map((dt) => {
-                    const v = it.byDate.get(dt);
-                    return <td key={dt} className={`r ${v ? "" : "text-faint"}`}>{v ? n(v) : "·"}</td>;
+                    const v = it.byDate.get(dt) ?? 0;
+                    return <td key={dt} className={`r ${v ? "" : "text-faint"}`} data-sort={sortValue(v)}>{v ? n(v) : "·"}</td>;
                   })}
-                  <td className="r font-medium">{n(it.total)}</td>
+                  <td className="r font-medium" data-sort={sortValue(it.total)}>{n(it.total)}</td>
                 </tr>
               ))}
-              <tr className="border-t border-line">
+              <tr className="border-t border-line" data-pin="">
                 <td className="sticky left-0 bg-surface font-medium">Unidades</td>
                 {dates.map((dt) => <td key={dt} className="r font-medium">{n(totalDia(dt))}</td>)}
                 <td className="r font-medium">{n(rows.reduce((s, r) => s + Number(r.units), 0))}</td>
               </tr>
-              <tr>
+              <tr data-pin="">
                 <td className="sticky left-0 bg-surface text-muted">Receita</td>
                 {dates.map((dt) => <td key={dt} className="r text-muted">{money(receitaDia(dt))}</td>)}
                 <td className="r text-muted">{money(rows.reduce((s, r) => s + Number(r.revenue), 0))}</td>
               </tr>
             </tbody>
           </table>
+          </SortableTable>
         </section>
       )}
     </div>

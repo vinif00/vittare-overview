@@ -4,8 +4,10 @@ import { Kpi } from "@/components/Kpi";
 import { Empty } from "@/components/Empty";
 import { PeriodPicker } from "@/components/PeriodPicker";
 import { MlRevenueChart } from "@/components/MlRevenueChart";
+import { SortableTable } from "@/components/SortableTable";
 import { agruparPor, parsePeriodo } from "@/lib/period";
 import { money, n, pct, dayFull } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 type Query = { days?: string; from?: string; to?: string; g?: string };
 
@@ -77,6 +79,7 @@ export default async function MlOverviewPage({ searchParams }: { searchParams: P
           </section>
 
           <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+            <SortableTable>
             <table className="data">
               <thead><tr>
                 <th>{CABECALHO[p.g]}</th><th className="r">Pedidos</th><th className="r">Un.</th><th className="r">Receita</th>
@@ -86,23 +89,24 @@ export default async function MlOverviewPage({ searchParams }: { searchParams: P
               <tbody>
                 {[...rows].reverse().map((r) => (
                   <tr key={r.date}>
-                    <td title={p.g === "dia" ? undefined : `a partir de ${dayFull(r.date)} · ${r.dias} ${r.dias === 1 ? "dia" : "dias"}`}>
+                    <td title={p.g === "dia" ? undefined : `a partir de ${dayFull(r.date)} · ${r.dias} ${r.dias === 1 ? "dia" : "dias"}`} data-sort={sortValue(r.date)}>
                       {r.rotulo}{r.has_estimates && <span title="taxas estimadas" className="ml-1 text-warn">•</span>}
                     </td>
-                    <td className="r">{n(r.orders)}</td>
-                    <td className="r">{n(r.units)}</td>
-                    <td className="r">{money(r.net_revenue, true)}</td>
-                    <td className="r text-muted">{money(r.ml_fees, true)}</td>
-                    <td className="r text-muted">{money(-r.acquisition_cost, true)}</td>
-                    <td className="r text-muted">{money(-r.taxes, true)}</td>
-                    <td className="r text-muted">{money(r.ads_spend, true)}</td>
-                    <td className="r text-muted">{money(r.storage_fees, true)}</td>
-                    <td className={`r font-medium ${r.net_margin >= 0 ? "text-pos" : "text-neg"}`}>{money(r.net_margin, true)}</td>
-                    <td className="r">{pct(r.net_margin_pct)}</td>
+                    <td className="r" data-sort={sortValue(r.orders)}>{n(r.orders)}</td>
+                    <td className="r" data-sort={sortValue(r.units)}>{n(r.units)}</td>
+                    <td className="r" data-sort={sortValue(r.net_revenue)}>{money(r.net_revenue, true)}</td>
+                    <td className="r text-muted" data-sort={sortValue(r.ml_fees)}>{money(r.ml_fees, true)}</td>
+                    <td className="r text-muted" data-sort={sortValue(-r.acquisition_cost)}>{money(-r.acquisition_cost, true)}</td>
+                    <td className="r text-muted" data-sort={sortValue(-r.taxes)}>{money(-r.taxes, true)}</td>
+                    <td className="r text-muted" data-sort={sortValue(r.ads_spend)}>{money(r.ads_spend, true)}</td>
+                    <td className="r text-muted" data-sort={sortValue(r.storage_fees)}>{money(r.storage_fees, true)}</td>
+                    <td className={`r font-medium ${r.net_margin >= 0 ? "text-pos" : "text-neg"}`} data-sort={sortValue(r.net_margin)}>{money(r.net_margin, true)}</td>
+                    <td className="r" data-sort={sortValue(r.net_margin_pct)}>{pct(r.net_margin_pct)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </SortableTable>
           </section>
 
           <p className="text-xs text-faint">

@@ -4,7 +4,9 @@ import { Kpi } from "@/components/Kpi";
 import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { RecompraSimulador } from "@/components/RecompraSimulador";
 import { TableSearchBar } from "@/components/TableSearchBar";
+import { SortableTable } from "@/components/SortableTable";
 import { money, n, pct, normalizeSearch } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 const statusLabel: Record<string, string> = {
   active: "Ativo",
@@ -111,10 +113,11 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
         </Empty>
       ) : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
+          <SortableTable>
           <table className="data">
             <thead>
               <tr>
-                <th className="w-12"></th>
+                <th className="w-12" data-nosort></th>
                 <th>SKU / Anúncio</th>
                 <th className="r">Preço Atual<div className="text-xs font-normal text-faint">tarifa · frete · margem · eq.</div></th>
                 <th className="r">Vendas 30d<div className="text-xs font-normal text-faint">un. · receita</div></th>
@@ -124,7 +127,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                 <th className="r">Mercado Ads<div className="text-xs font-normal text-faint">investido · ACOS</div></th>
                 <th className="r">Margem − ads<div className="text-xs font-normal text-faint">líquida final</div></th>
                 <th className="r">Custo un.</th>
-                <th title="Simule a margem líquida no preço de venda ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
+                <th data-nosort title="Simule a margem líquida no preço de venda ao alterar o preço de custo do fornecedor">Simulador Recompra<div className="text-xs font-normal text-faint">novo custo → margem</div></th>
               </tr>
             </thead>
             <tbody>
@@ -192,7 +195,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 2. SKU / Item ID / Título */}
-                    <td className="font-medium max-w-[26ch]">
+                    <td className="font-medium max-w-[26ch]" data-sort={sortValue(r.seller_sku ?? r.item_id)}>
                       <LinkAnuncio href={urlMl(r.permalink, r.item_id)}>
                         {r.seller_sku ?? r.item_id}
                       </LinkAnuncio>
@@ -216,7 +219,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 3. Preço Atual + Deduções (Tarifa · Frete) + Margem/unidade + Breakeven */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.price)}>
                       {r.price != null ? (
                         <>
                           <div className="font-medium">{money(r.price, true)}</div>
@@ -245,13 +248,13 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 4. Vendas 30d */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.units30)}>
                       <div className="font-medium">{n(r.units30)} un.</div>
                       <div className="text-xs text-muted">{money(r.revenue30)}</div>
                     </td>
 
                     {/* 5. Margem 30d */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.gross_margin30)}>
                       <div className={`font-medium ${r.gross_margin30 >= 0 ? "text-pos" : "text-neg"}`}>
                         {money(r.gross_margin30)}
                       </div>
@@ -259,13 +262,13 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 6. Tráfego & Conversão */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.visits30)}>
                       <div>{n(r.visits30)} visitas</div>
                       <div className="text-xs text-muted">{pct(r.conversion30)} conv.</div>
                     </td>
 
                     {/* 7. Estoque & Cobertura */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.stock_qty)}>
                       <div>{n(r.stock_qty)} un.</div>
                       <div className="mt-0.5">
                         <span className={`px-2 py-0.5 rounded text-xs ${levelClass[r.stock_level ?? "no_sales"]}`}>
@@ -275,7 +278,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 8. Mercado Ads */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.ads_cost30)}>
                       <div className={Number(r.ads_cost30) > 0 ? "font-medium" : "text-faint"}>
                         {Number(r.ads_cost30) > 0 ? money(r.ads_cost30, true) : "—"}
                       </div>
@@ -287,7 +290,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 9. Margem − Ads (Líquida Final) */}
-                    <td className="r whitespace-nowrap">
+                    <td className="r whitespace-nowrap" data-sort={sortValue(r.margin_after_ads30)}>
                       <div className={`font-medium ${Number(r.margin_after_ads30) >= 0 ? "text-pos" : "text-neg"}`}>
                         {money(r.margin_after_ads30)}
                       </div>
@@ -297,7 +300,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
                     </td>
 
                     {/* 10. Custo Unitário */}
-                    <td className={`r whitespace-nowrap ${r.unit_cost == null ? "text-warn" : "text-muted"}`}>
+                    <td className={`r whitespace-nowrap ${r.unit_cost == null ? "text-warn" : "text-muted"}`} data-sort={sortValue(r.unit_cost)}>
                       {r.unit_cost == null ? "sem custo" : money(r.unit_cost, true)}
                     </td>
 
@@ -317,6 +320,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
               })}
             </tbody>
           </table>
+          </SortableTable>
         </section>
       )}
 

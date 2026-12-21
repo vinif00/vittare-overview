@@ -98,6 +98,10 @@ table.data th { text-align: left; font-weight: 500; color: var(--muted); padding
 table.data td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 table.data th.r, table.data td.r { text-align: right; font-variant-numeric: tabular-nums; }
 table.data tbody tr:hover { background: var(--hover); }
+table.data th.sortable { cursor: pointer; user-select: none; }
+table.data th.sortable:hover { color: var(--ink); }
+table.data th.sortable[aria-sort="ascending"]::after { content: " ↑"; color: var(--ink); }
+table.data th.sortable[aria-sort="descending"]::after { content: " ↓"; color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 

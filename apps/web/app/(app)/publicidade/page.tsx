@@ -4,7 +4,9 @@ import { Empty } from "@/components/Empty";
 import { PeriodSelect } from "@/components/PeriodSelect";
 import { AdsChart } from "@/components/AdsChart";
 import { ProductThumb } from "@/components/ProductThumb";
+import { SortableTable } from "@/components/SortableTable";
 import { money, n, pct, day } from "@/lib/format";
+import { sortValue } from "@/lib/sort";
 
 // `img` é opcional porque a mesma tabela agrupa por dia, campanha e ASIN — só o último é produto.
 interface Agg { key: string; label: string; sub?: string; img?: string | null; impressions: number; clicks: number; spend: number; sales: number; orders: number }
@@ -31,6 +33,7 @@ function AdsTable({ title, rows, first }: { title: string; rows: Agg[]; first: s
   return (
     <section className="bg-surface border border-line rounded-lg overflow-x-auto">
       <h2 className="text-sm text-muted px-4 pt-3">{title}</h2>
+      <SortableTable>
       <table className="data">
         <thead><tr>
           <th>{first}</th><th className="r">Impr.</th><th className="r">Cliques</th><th className="r">CTR</th><th className="r">CPC</th>
@@ -41,7 +44,7 @@ function AdsTable({ title, rows, first }: { title: string; rows: Agg[]; first: s
             const ac = acos(a);
             return (
               <tr key={a.key}>
-                <td className="max-w-[36ch] font-medium" title={a.label}>
+                <td className="max-w-[36ch] font-medium" title={a.label} data-sort={sortValue(a.label)}>
                         <div className="flex items-center gap-2">
                           {a.img !== undefined && <ProductThumb src={a.img} alt={a.label} size={28} />}
                           <div className="min-w-0">
@@ -50,19 +53,20 @@ function AdsTable({ title, rows, first }: { title: string; rows: Agg[]; first: s
                           </div>
                         </div>
                       </td>
-                <td className="r">{n(a.impressions)}</td>
-                <td className="r">{n(a.clicks)}</td>
-                <td className="r">{pct(ctr(a), 2)}</td>
-                <td className="r">{money(cpc(a), true)}</td>
-                <td className="r">{money(a.spend, true)}</td>
-                <td className="r">{money(a.sales, true)}</td>
-                <td className="r">{n(a.orders)}</td>
-                <td className={`r font-medium ${ac == null ? "text-neg" : ac > 0.35 ? "text-warn" : "text-pos"}`}>{ac == null ? (a.spend > 0 ? "sem venda" : "—") : pct(ac)}</td>
+                <td className="r" data-sort={sortValue(a.impressions)}>{n(a.impressions)}</td>
+                <td className="r" data-sort={sortValue(a.clicks)}>{n(a.clicks)}</td>
+                <td className="r" data-sort={sortValue(ctr(a))}>{pct(ctr(a), 2)}</td>
+                <td className="r" data-sort={sortValue(cpc(a))}>{money(cpc(a), true)}</td>
+                <td className="r" data-sort={sortValue(a.spend)}>{money(a.spend, true)}</td>
+                <td className="r" data-sort={sortValue(a.sales)}>{money(a.sales, true)}</td>
+                <td className="r" data-sort={sortValue(a.orders)}>{n(a.orders)}</td>
+                <td className={`r font-medium ${ac == null ? "text-neg" : ac > 0.35 ? "text-warn" : "text-pos"}`} data-sort={sortValue(ac)}>{ac == null ? (a.spend > 0 ? "sem venda" : "—") : pct(ac)}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      </SortableTable>
     </section>
   );
 }
