@@ -49,7 +49,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            <Kpi label="Receita líquida" value={money(revenue)} hint={`${n(orders)} pedidos · ${n(units)} un.`} />
+            <Kpi label="Receita líquida" value={money(revenue)} hint={`${n(orders)} pedidos · ${n(units)} un. · reembolso já saiu`} />
             <Kpi label="Margem líquida" value={money(net)} tone={net >= 0 ? "pos" : "neg"} hint={revenue ? pct(net / revenue) + " da receita" : undefined} />
             <Kpi label="Publicidade" value={money(ads)} hint={revenue ? `TACOS ${pct(ads / revenue)}` : undefined} />
             <Kpi label="Taxas Amazon" value={money(-sum("amazon_fees"))} hint={revenue ? pct(-sum("amazon_fees") / revenue) : undefined} />
@@ -75,7 +75,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <table className="data">
               <thead><tr>
                 <th>{CABECALHO[p.g]}</th><th className="r">Pedidos</th><th className="r">Un.</th><th className="r">Receita</th>
-                <th className="r">Taxas</th><th className="r">Custo</th><th className="r">Imposto</th><th className="r">Reemb.</th>
+                <th className="r">Taxas</th><th className="r">Custo</th><th className="r">Imposto</th>
+                <th className="r" title="Taxa Amazon retida no reembolso (20% da comissão + FBA) e o custo do produto reembolsado que não voltou vendável. A receita do dia já saiu sem o valor devolvido ao cliente.">Reemb.</th>
                 <th className="r">Ads</th><th className="r">Margem líq.</th><th className="r">%</th>
               </tr></thead>
               <tbody>
