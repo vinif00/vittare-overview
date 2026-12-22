@@ -9,7 +9,7 @@ import { LinkAnuncio, urlAmazon } from "@/components/LinkAnuncio";
 import { SortableTable } from "@/components/SortableTable";
 import { sortValue } from "@/lib/sort";
 
-const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
+const input = "mt-1 w-full rounded-full border border-line px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
 export default async function SettingsPage() {
   const [settings, runs, skus] = await Promise.all([getSettings(), getSyncRuns(30), getSkuMap()]);
@@ -21,18 +21,18 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-xl font-semibold">Configurações</h1>
+      <h1 className="text-2xl font-semibold">Configurações</h1>
 
       <section className="bg-surface border border-line rounded-lg p-4 space-y-3">
         <h2 className="font-medium">Sincronização</h2>
         <p className="text-sm text-muted">O worker atualiza pedidos e taxas a cada 2 h, estoque a cada 6 h, tráfego e listagens uma vez por dia. Você pode forçar agora (limite: 1 vez a cada 15 min).</p>
         {!workerConfigured && <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">WORKER_URL / SYNC_SECRET não configurados no site — o botão abaixo não vai disparar nada.</p>}
         <form action={syncNow} className="flex gap-2 flex-wrap">
-          <select name="job" className="rounded-md border border-line px-3 py-2 text-sm">
+          <select name="job" className="rounded-full border border-line px-4 py-2 text-sm">
             <option value="all">Tudo</option><option value="orders">Pedidos</option><option value="finances">Finanças</option>
             <option value="inventory">Estoque</option><option value="traffic">Tráfego</option><option value="listings">Listagens</option><option value="fee_estimates">Taxas estimadas</option>
           </select>
-          <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
+          <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-full bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
         </form>
         <div className="overflow-x-auto">
           <SortableTable>
@@ -72,7 +72,7 @@ export default async function SettingsPage() {
             <input name="coverage_target_days" type="number" defaultValue={settings?.coverage_target_days ?? 45} className={input} /></label>
           <label className="text-sm"><span className="text-muted">Alerta de estoque (dias)</span>
             <input name="stock_alert_days" type="number" defaultValue={settings?.stock_alert_days ?? 14} className={input} /></label>
-          <SubmitButton pendingText="Salvando…" doneText="salvo" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium col-span-2 md:col-span-1 justify-center">Salvar</SubmitButton>
+          <SubmitButton pendingText="Salvando…" doneText="salvo" className="rounded-full bg-ink text-bg px-4 py-2 text-sm font-medium col-span-2 md:col-span-1 justify-center">Salvar</SubmitButton>
         </form>
       </section>
 

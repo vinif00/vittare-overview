@@ -61,7 +61,7 @@ export default async function MlItemsPage({ searchParams }: { searchParams?: Pro
     <div className="space-y-5">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Anúncios e Produtos · Mercado Livre</h1>
+          <h1 className="text-2xl font-semibold">Anúncios e Produtos · Mercado Livre</h1>
           <p className="text-xs text-muted mt-0.5">
             Desempenho (30 dias), preços, margens, tráfego, publicidade e estoque por anúncio
           </p>

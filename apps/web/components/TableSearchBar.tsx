@@ -7,12 +7,14 @@ interface TableSearchBarProps {
   placeholder?: string;
   totalCount: number;
   filteredCount: number;
+  idleLabel?: string;
 }
 
 export function TableSearchBar({
   placeholder = "Buscar por SKU, nome do item, ASIN ou MLB…",
   totalCount,
   filteredCount,
+  idleLabel,
 }: TableSearchBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -52,20 +54,22 @@ export function TableSearchBar({
           </svg>
         </div>
         <input
-          type="text"
+          type="search"
           defaultValue={currentSearch}
           onChange={(e) => handleSearch(e.target.value)}
           placeholder={placeholder}
-          className="w-full pl-9 pr-8 py-1.5 text-sm bg-surface border border-line rounded-md text-ink placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent"
+          className="w-full pl-9 pr-8 py-2 text-sm bg-surface border border-line rounded-full text-ink placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent"
         />
         {currentSearch && (
           <button
             type="button"
             onClick={() => handleSearch("")}
-            className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-muted hover:text-ink text-xs font-medium"
+            className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-muted hover:text-ink"
             title="Limpar busca"
           >
-            ✕
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         )}
       </div>
@@ -76,6 +80,8 @@ export function TableSearchBar({
             Mostrando <strong className="text-ink">{filteredCount}</strong> de {totalCount} {totalCount === 1 ? "item" : "itens"}
             {isPending && <span className="ml-1.5 text-accent animate-pulse">filtrando…</span>}
           </span>
+        ) : idleLabel ? (
+          <span>{idleLabel}</span>
         ) : (
           <span>{totalCount} {totalCount === 1 ? "item cadastrado" : "itens cadastrados"}</span>
         )}

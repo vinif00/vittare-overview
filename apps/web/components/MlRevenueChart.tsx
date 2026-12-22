@@ -16,7 +16,7 @@ export function MlRevenueChart({ data }: { data: { date: string; rotulo: string;
           <YAxis tick={{ fontSize: 11, fill: "var(--muted)" }} axisLine={false} tickLine={false} width={48}
                  tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
           <Tooltip formatter={(v: number) => money(v, true)}
-                   contentStyle={{ borderRadius: 8, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", fontSize: 12 }} />
+                   contentStyle={{ borderRadius: 16, border: "1px solid var(--line)", background: "var(--bg-secondary)", color: "var(--ink)", fontSize: 12 }} />
           <Bar dataKey="receita" fill="var(--chart-bar)" radius={[3, 3, 0, 0]} />
           <Line dataKey="margem" stroke="var(--pos)" strokeWidth={2} dot={false} />
         </ComposedChart>

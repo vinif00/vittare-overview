@@ -33,7 +33,7 @@ export default async function MlConversionPage({ searchParams }: { searchParams:
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Conversão · últimos {days} dias</h1>
+        <h1 className="text-2xl font-semibold">Conversão · últimos {days} dias</h1>
         <PeriodSelect current={days} options={[7, 30, 90, 150]} />
       </div>
 

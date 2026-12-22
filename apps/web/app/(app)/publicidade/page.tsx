@@ -89,7 +89,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Publicidade <span className="text-muted font-normal text-base">Sponsored Products · últimos {days} dias</span></h1>
+        <h1 className="text-2xl font-semibold">Publicidade <span className="text-muted font-normal text-base">Sponsored Products · últimos {days} dias</span></h1>
         <PeriodSelect current={days} />
       </div>
 

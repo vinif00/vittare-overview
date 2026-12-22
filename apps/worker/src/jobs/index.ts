@@ -7,6 +7,7 @@ import { syncFeeEstimates } from "./fees.js";
 import { syncAds } from "./ads.js";
 import { syncPricing } from "./pricing.js";
 import { syncPriceCycle } from "./priceCycle.js";
+import { syncAbTest } from "./abTest.js";
 import { syncReturns } from "./returns.js";
 import { syncMlItems } from "./mlItems.js";
 import { syncMlOrders } from "./mlOrders.js";
@@ -32,6 +33,7 @@ export const JOBS = {
   pricing: syncPricing,
   // Experimento de ciclo de preço (0078). Só age se houver linha ativa em price_cycles.
   price_cycle: syncPriceCycle,
+  ab_test: syncAbTest,
   returns: syncReturns,
   // Canal Mercado Livre (apartado). Só entram no sync completo se mlConfigured() — ver FULL_SYNC_ORDER.
   ml_items: syncMlItems,

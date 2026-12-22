@@ -79,7 +79,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
     <div className="space-y-5">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Produtos e Preços · Amazon</h1>
+          <h1 className="text-2xl font-semibold">Produtos e Preços · Amazon</h1>
           <p className="text-xs text-muted mt-0.5">
             Dados unificados de desempenho (30 dias), Buy Box, preços concorrentes e estoque por SKU
             {lastPricingFetch && ` · preços atualizados ${ago(lastPricingFetch)}`}
@@ -87,7 +87,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         <Kpi label="Receita 30d" value={money(totRevenue)} hint={`${n(totUnits)} un. vendidas`} />
         <Kpi
           label="Margem 30d"
@@ -188,7 +188,7 @@ export default async function ProductsPage({ searchParams }: { searchParams?: Pr
                           src={img}
                           alt=""
                           loading="lazy"
-                          className="h-10 w-10 rounded object-contain bg-white border border-line"
+                          className="h-11 w-11 rounded-lg object-contain bg-white/90 border border-line"
                         />
                       ) : (
                         <div className="h-10 w-10 rounded bg-bg border border-line" />

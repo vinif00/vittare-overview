@@ -19,7 +19,7 @@ export default async function MlStockPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Estoque e cobertura · Mercado Livre</h1>
+      <h1 className="text-2xl font-semibold">Estoque e cobertura · Mercado Livre</h1>
 
       {rows.length === 0 ? (
         <Empty title="Nenhum anúncio">Rode <code>npm run sync -- ml_items</code> e <code>ml_stock</code>.</Empty>

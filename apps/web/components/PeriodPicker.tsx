@@ -12,7 +12,7 @@ const ROTULO: Record<Grouping, string> = { dia: "Dia", semana: "Semana", mes: "M
 
 function Aba({ ativo, href: h, children }: { ativo: boolean; href: string; children: React.ReactNode }) {
   return (
-    <Link href={h} className={`px-3 py-1 rounded ${ativo ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>
+    <Link href={h} className={`px-3 py-1 rounded-full ${ativo ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>
       {children}
     </Link>
   );
@@ -21,7 +21,7 @@ function Aba({ ativo, href: h, children }: { ativo: boolean; href: string; child
 export function PeriodPicker({ p }: { p: Periodo }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <div className="inline-flex rounded-md border border-line bg-surface p-0.5 text-sm">
+      <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-sm">
         {PRESETS.map((d) => (
           <Aba key={d} ativo={p.preset === d} href={href(p, { days: d })}>
             {d >= 365 ? "1a" : d >= 180 ? "6m" : `${d}d`}
@@ -34,15 +34,15 @@ export function PeriodPicker({ p }: { p: Periodo }) {
         {p.g !== "dia" && <input type="hidden" name="g" value={p.g} />}
         <input type="date" name="from" defaultValue={p.from} max={p.to}
                aria-label="Data inicial"
-               className="rounded-md border border-line bg-surface px-2 py-1" />
+               className="rounded-full border border-line bg-surface px-3 py-1.5" />
         <span className="text-muted">até</span>
         <input type="date" name="to" defaultValue={p.to} min={p.from}
                aria-label="Data final"
-               className="rounded-md border border-line bg-surface px-2 py-1" />
-        <button type="submit" className="rounded-md border border-line px-3 py-1 hover:bg-surface">Aplicar</button>
+               className="rounded-full border border-line bg-surface px-3 py-1.5" />
+        <button type="submit" className="rounded-full border border-line bg-surface px-3 py-1.5 hover:bg-hover">Aplicar</button>
       </form>
 
-      <div className="inline-flex rounded-md border border-line bg-surface p-0.5 text-sm">
+      <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-sm">
         {GROUPINGS.map((g) => (
           <Aba key={g} ativo={p.g === g} href={href(p, { g })}>{ROTULO[g]}</Aba>
         ))}

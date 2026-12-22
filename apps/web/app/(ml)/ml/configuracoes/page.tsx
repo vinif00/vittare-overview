@@ -8,7 +8,7 @@ import { LinkAnuncio, urlMl } from "@/components/LinkAnuncio";
 import { SortableTable } from "@/components/SortableTable";
 import { sortValue } from "@/lib/sort";
 
-const input = "mt-1 w-full rounded-md border border-line px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
+const input = "mt-1 w-full rounded-full border border-line px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40";
 
 export default async function MlSettingsPage() {
   const [settings, items, runs, products, billing] = await Promise.all([
@@ -21,7 +21,7 @@ export default async function MlSettingsPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-xl font-semibold">Configurações · Mercado Livre</h1>
+      <h1 className="text-2xl font-semibold">Configurações · Mercado Livre</h1>
 
       <section className="bg-surface border border-line rounded-lg p-4 space-y-3">
         <h2 className="font-medium">Sincronização</h2>
@@ -31,7 +31,7 @@ export default async function MlSettingsPage() {
         </p>
         {!workerConfigured && <p className="text-xs text-warn bg-warn-soft rounded-md px-3 py-2">WORKER_URL / SYNC_SECRET não configurados — o botão não dispara nada.</p>}
         <form action={syncMlNow} className="flex gap-2 flex-wrap">
-          <select name="job" className="rounded-md border border-line px-3 py-2 text-sm">
+          <select name="job" className="rounded-full border border-line px-4 py-2 text-sm">
             <option value="ml_orders">Pedidos</option>
             <option value="ml_items">Anúncios</option>
             <option value="ml_stock">Estoque Full</option>
@@ -39,7 +39,7 @@ export default async function MlSettingsPage() {
             <option value="ml_ads">Publicidade</option>
             <option value="ml_billing">Faturamento</option>
           </select>
-          <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
+          <SubmitButton pendingText="Disparando…" doneText="disparado" className="rounded-full bg-ink text-bg px-4 py-2 text-sm font-medium">Sincronizar agora</SubmitButton>
         </form>
         <div className="overflow-x-auto">
           <SortableTable>
@@ -83,7 +83,7 @@ export default async function MlSettingsPage() {
             <input name="coverage_target_days" type="number" defaultValue={settings?.coverage_target_days ?? 45} className={input} /></label>
           <label className="text-sm"><span className="text-muted">Alerta de estoque (dias)</span>
             <input name="stock_alert_days" type="number" defaultValue={settings?.stock_alert_days ?? 14} className={input} /></label>
-          <SubmitButton pendingText="Salvando…" doneText="salvo" className="rounded-md bg-ink text-bg px-4 py-2 text-sm font-medium col-span-2 md:col-span-1 justify-center">Salvar</SubmitButton>
+          <SubmitButton pendingText="Salvando…" doneText="salvo" className="rounded-full bg-ink text-bg px-4 py-2 text-sm font-medium col-span-2 md:col-span-1 justify-center">Salvar</SubmitButton>
         </form>
       </section>
 

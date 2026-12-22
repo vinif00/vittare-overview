@@ -30,6 +30,11 @@ export interface SkuMap {
   status: string | null;
   lead_time_days: number | null;
   coverage_target_days: number | null;
+  price: number | null;
+  brand: string | null;
+  own_listing: boolean;
+  own_listing_source: "auto" | "manual";
+  own_listing_checked_at: string | null;
   updated_at: string;
 }
 

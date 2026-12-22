@@ -22,7 +22,7 @@ export default async function StockPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-baseline justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Estoque e cobertura</h1>
+        <h1 className="text-2xl font-semibold">Estoque e cobertura</h1>
         {rows[0] && <span className="text-xs text-muted">snapshot {ago(rows[0].snapshot_at)}</span>}
       </div>
       {rows.length === 0 ? <Empty title="Nenhum snapshot de estoque">O job "inventory" puxa o estoque FBA a cada 6 horas.</Empty> : (

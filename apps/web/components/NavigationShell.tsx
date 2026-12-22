@@ -53,7 +53,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div className="fixed top-0 inset-x-0 z-20 h-0.5 overflow-hidden bg-line" aria-hidden>
-        <div className="h-full w-1/3 bg-ink animate-pulse" />
+        <div className="h-full w-1/3 bg-accent animate-pulse" />
       </div>
       <PageSkeleton />
     </>

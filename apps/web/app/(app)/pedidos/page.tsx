@@ -8,7 +8,7 @@ export default async function OrdersPage() {
   const rows = await getRecentOrders(200);
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Pedidos recentes</h1>
+      <h1 className="text-2xl font-semibold">Pedidos recentes</h1>
       {rows.length === 0 ? <Empty title="Nenhum pedido sincronizado" /> : (
         <section className="bg-surface border border-line rounded-lg overflow-x-auto">
           <SortableTable>

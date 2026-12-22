@@ -11,11 +11,11 @@ Navegação do painel: o clique no menu, no filtro de período ou em outro link 
 
 Tabelas do painel: o cabeçalho ordena a coluna no clique (primeiro clique em número é do maior para o menor; texto, A→Z). O segundo clique inverte. Linhas de total ficam no rodapé. Foto, simulador e ação não ordenam. Conferido em Estoque, Produtos, Pedidos, Vendas por dia, Visão geral, ML Anúncios e ML Vendas por dia. Publicado em 21/12/2026 no commit `e60e4a7` (Vercel). O worker não mudou.
 
-Visual do painel: Glassmorphism (Ember & Slate no escuro e no claro). Painéis foscos sobre blobs só em laranja/âmbar, fontes Outfit + DM Sans, botões principais em pílula âmbar. Menu lateral com ícones SVG, títulos maiores, formulários em pílula. Sem escolha salva o tema abre escuro. Conferido em localhost: Visão geral, Produtos, Estoque, Teste A/B, Configurações, ML e login. Ainda não publicado.
+Visual do painel: Glassmorphism (Ember & Slate no escuro e no claro). Painéis foscos sobre blobs só em laranja/âmbar, fontes Outfit + DM Sans, botões principais em pílula âmbar. Menu lateral com ícones SVG, títulos maiores, formulários em pílula. Sem escolha salva o tema abre escuro. Conferido em localhost: Visão geral, Produtos, Estoque, Teste A/B, Configurações, ML e login. Sobe neste deploy do site.
 
-Reembolso Amazon (0089 + 0090, no banco): a venda reembolsada sai da receita do dia. O imposto de 9,5% incide só sobre o que ficou. A comissão volta e a Amazon retém 20% dela mais o FBA. A coluna Reemb. mostra essa taxa e o custo do produto reembolsado que não voltou vendável; esse custo sai da coluna Custo. Unidade que volta SELLABLE continua com custo zero. Conferido no dia 04/12/2026: receita R$ 3.192,20, Custo R$ 1.885,31, Reemb. −R$ 265,85, imposto R$ 303,26, margem líquida −R$ 16,57. Os R$ 223,63 a mais em Reemb. são SHIAFOOT R$ 80,00 e SILENCIOSOCASAL 2 un. R$ 143,63. Fotos atualizadas. Os números já estavam no banco; o texto da coluna Reemb. sobe neste deploy do site.
+Reembolso Amazon (0089 + 0090): a venda reembolsada sai da receita do dia. O imposto de 9,5% incide só sobre o que ficou. A comissão volta e a Amazon retém 20% dela mais o FBA. A coluna Reemb. mostra essa taxa e o custo do produto reembolsado que não voltou vendável; esse custo sai da coluna Custo. Unidade que volta SELLABLE continua com custo zero. Conferido no dia 04/12/2026: receita R$ 3.192,20, Custo R$ 1.885,31, Reemb. −R$ 265,85, imposto R$ 303,26, margem líquida −R$ 16,57. Os R$ 223,63 a mais em Reemb. são SHIAFOOT R$ 80,00 e SILENCIOSOCASAL 2 un. R$ 143,63. Fotos atualizadas. Site publicado em 21/12/2026 no commit `c597b97` (Vercel). O worker não mudou.
 
-Tela **Teste A/B** (`/teste-ab`): só SKU com anúncio próprio. A tag `sku_map.own_listing` vem da Listings Items API — listing com `item_name` e `bullet_point`. Oferta em catálogo alheio fica de fora. A correção manual da tag fica numa busca com botão **Buscar**: a lista só aparece depois do clique. O teste pede duração (2–60 dias), preço A e preço B; metade do prazo em cada preço; no fim o worker devolve o preço original. Migration 0088 aplicada. Conferido em localhost: 11 anúncios próprios, 5 elegíveis agora (BENG-DOBR-TAKE e as 4 cores MyBaby); SUPERMEDY e antirefluxo só aparecem na busca, marcados como catálogo. Site e worker desta tela ainda não foram publicados.
+Tela **Teste A/B** (`/teste-ab`): só SKU com anúncio próprio. A tag `sku_map.own_listing` vem da Listings Items API — listing com `item_name` e `bullet_point`. Oferta em catálogo alheio fica de fora. A correção manual da tag fica numa busca com botão **Buscar**: a lista só aparece depois do clique. O teste pede duração (2–60 dias), preço A e preço B; metade do prazo em cada preço; no fim o worker devolve o preço original. Migration 0088 aplicada. Conferido em localhost: 11 anúncios próprios, 5 elegíveis agora (BENG-DOBR-TAKE e as 4 cores MyBaby); SUPERMEDY e antirefluxo só aparecem na busca, marcados como catálogo. Site e worker desta tela sobem neste deploy. Sem o worker novo, o teste fica na fila e o preço não muda.
 
 ## ⚠️ Números anteriores a 15/09/2026 estão obsoletos
 
@@ -960,9 +960,8 @@ Ajustes feitos na sessão 2 por causa disso:
 
 0. **Cache das telas e navegação** publicados em 21/12/2026 (`05e445b`) na Vercel e no Railway. Conferir em produção o botão Atualizar e o tempo da tela Estoque depois do login.
 1. **Ordenação das tabelas** publicada em 21/12/2026 (`e60e4a7`) na Vercel. Conferir em produção o clique no cabeçalho depois do login.
-2. **Teste A/B** está no código e a 0088 já está no banco. Falta publicar site e worker quando o dono pedir. Sem o worker novo, o teste fica na fila e o preço não muda.
-3. **Visual glass** está no localhost. Publicar o site quando o dono pedir.
-4. **Reembolso (0089 + 0090)** no banco e nas fotos. Conferir em produção o texto da coluna Reemb. depois do login. Visual glass e Teste A/B continuam só no localhost.
+2. **Teste A/B** e **visual glass** sobem neste deploy (site + worker). Conferir em produção `/teste-ab` e o visual depois do login. Sem o worker novo, o teste fica na fila e o preço não muda.
+3. **Reembolso (0089 + 0090)** publicado em 21/12/2026 (`c597b97`) na Vercel. Conferir em produção o texto da coluna Reemb. depois do login.
 
 ## Próximos passos (13/09/2026, sessão 5)
 
@@ -1148,7 +1147,9 @@ Ajustes feitos na sessão 2 por causa disso:
 
 ## Histórico
 
-- **2026-12-21** — Custo do produto reembolsado que não voltou vendável passou para a coluna Reemb. (0090). No 04/12/2026: Custo R$ 1.885,31, Reemb. −R$ 265,85, líquida −R$ 16,57. A margem não mudou. Fotos atualizadas. Site publicado em produção com o texto da coluna. Worker sem alteração. Glass, A/B e Zernio ficaram de fora.
+- **2026-12-21** — Visual glass e Teste A/B pedidos para produção. Site leva o rebranding e `/teste-ab`; worker leva o job `ab_test` e a tag de anúncio próprio no listings. Zernio ficou de fora.
+
+- **2026-12-21** — Custo do produto reembolsado que não voltou vendável passou para a coluna Reemb. (0090). No 04/12/2026: Custo R$ 1.885,31, Reemb. −R$ 265,85, líquida −R$ 16,57. A margem não mudou. Fotos atualizadas. Site publicado em produção no commit `c597b97` (Vercel). Worker sem alteração. Glass, A/B e Zernio ficaram de fora.
 
 - **2026-12-21** — Reembolso Amazon passou a sair da receita no dia da venda (0089). Imposto só sobre o que ficou. Reemb. = taxa retida (20% da comissão + FBA). Custo some só se voltou SELLABLE. 04/12/2026: receita R$ 3.192,20, Reemb. −R$ 42,22, líquida −R$ 16,57. Fotos atualizadas. Sem commit e sem deploy do site.
 

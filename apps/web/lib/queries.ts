@@ -99,6 +99,50 @@ export async function getSkuPricing(): Promise<SkuPricing[]> {
 
 export interface PriceChange { id: number; seller_sku: string; old_price: number | null; new_price: number; status: string; error: string | null; requested_at: string; applied_at: string | null }
 /** Última alteração de preço por SKU (auditoria do botão Igualar/Subir). */
+export interface AbEligible {
+  seller_sku: string; asin: string | null; title: string | null; image_url: string | null;
+  brand: string | null; status: string | null; own_listing: boolean; own_listing_source: string;
+  my_price: number | null; my_is_buybox: boolean | null;
+  units30: number | null; revenue30: number | null; gross_margin30: number | null;
+  sessions: number | null; conversion: number | null; stock_total: number | null; days_left: number | null;
+  teste_aberto: boolean; ciclo_preco: boolean; kelogel_ativo: boolean;
+}
+export interface AbSkuTag {
+  seller_sku: string; asin: string | null; title: string | null; image_url: string | null;
+  brand: string | null; status: string | null; own_listing: boolean; own_listing_source: string;
+  own_listing_checked_at: string | null; my_price: number | null;
+}
+export interface AbTestResult {
+  id: number; seller_sku: string; asin: string | null; title: string | null; image_url: string | null;
+  duration_days: number; price_a: number; price_b: number; original_price: number | null;
+  status: string; phase_a_started_at: string | null; phase_b_started_at: string | null; ended_at: string | null;
+  paused_reason: string | null; requested_action: string | null; winner: string | null;
+  applied_price: number | null; note: string | null; created_at: string; last_set_price: number | null;
+  a_unidades: number; a_receita: number; a_margem: number; a_pedidos: number; a_sessoes: number; a_conversao: number | null;
+  b_unidades: number; b_receita: number; b_margem: number; b_pedidos: number; b_sessoes: number; b_conversao: number | null;
+}
+
+export async function getAbEligible(): Promise<AbEligible[]> {
+  const sb = await createClient();
+  const { data, error } = await sb.from("v_ab_eligible").select("*").order("seller_sku");
+  if (error) console.error("getAbEligible falhou:", error.message);
+  return (data ?? []) as AbEligible[];
+}
+
+export async function getAbSkuTags(): Promise<AbSkuTag[]> {
+  const sb = await createClient();
+  const { data, error } = await sb.from("v_ab_sku_tags").select("*").order("seller_sku");
+  if (error) console.error("getAbSkuTags falhou:", error.message);
+  return (data ?? []) as AbSkuTag[];
+}
+
+export async function getAbTests(): Promise<AbTestResult[]> {
+  const sb = await createClient();
+  const { data, error } = await sb.from("v_ab_test_results").select("*").order("created_at", { ascending: false });
+  if (error) console.error("getAbTests falhou:", error.message);
+  return (data ?? []) as AbTestResult[];
+}
+
 export async function getLastPriceChanges(): Promise<Map<string, PriceChange>> {
   const sb = await createClient();
   const { data } = await sb.from("price_changes").select("id, seller_sku, old_price, new_price, status, error, requested_at, applied_at").order("requested_at", { ascending: false }).limit(300);

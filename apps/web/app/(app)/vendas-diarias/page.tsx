@@ -35,7 +35,7 @@ export default async function DailySalesPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Unidades vendidas por item e dia</h1>
+        <h1 className="text-2xl font-semibold">Unidades vendidas por item e dia</h1>
         <PeriodSelect current={days} options={[7, 14, 30]} />
       </div>
       {rows.length === 0 ? <Empty title="Sem vendas no período" /> : (

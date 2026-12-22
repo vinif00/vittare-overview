@@ -35,7 +35,7 @@ export default async function MlAdsPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Publicidade · Mercado Ads</h1>
+        <h1 className="text-2xl font-semibold">Publicidade · Mercado Ads</h1>
         <PeriodSelect current={days} options={[7, 30, 90]} />
       </div>
 

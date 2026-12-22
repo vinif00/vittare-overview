@@ -31,7 +31,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">{titulo}</h1>
+          <h1 className="text-2xl font-semibold">{titulo}</h1>
           {dias.length > 0 && (
             <p className="text-xs text-muted mt-0.5">
               {n(dias.length)} {dias.length === 1 ? "dia com venda" : "dias com venda"}

@@ -35,7 +35,7 @@ export default async function MlOverviewPage({ searchParams }: { searchParams: P
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Mercado Livre · {titulo}</h1>
+          <h1 className="text-2xl font-semibold">Mercado Livre · {titulo}</h1>
           {dias.length > 0 && (
             <p className="text-xs text-muted mt-0.5">
               {n(dias.length)} {dias.length === 1 ? "dia" : "dias"}
